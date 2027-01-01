@@ -18,8 +18,8 @@ export default function ComplaintTable({ complaints, workers }) {
     mutationFn: ({ id, workerId }) => complaintsAPI.assign(id, workerId),
     onSuccess: () => {
       toast.success('Assigned successfully')
-      qc.invalidateQueries(['urgent-complaints'])
-      qc.invalidateQueries(['authority-dashboard'])
+      qc.invalidateQueries({ queryKey: ['urgent-complaints'] })
+      qc.invalidateQueries({ queryKey: ['authority-dashboard'] })
       setAssigning(null)
     },
     onError: () => toast.error('Assignment failed'),
@@ -29,7 +29,7 @@ export default function ComplaintTable({ complaints, workers }) {
     mutationFn: ({ id, status }) => complaintsAPI.updateStatus(id, status),
     onSuccess: () => {
       toast.success('Status updated')
-      qc.invalidateQueries(['urgent-complaints'])
+      qc.invalidateQueries({ queryKey: ['urgent-complaints'] })
     },
   })
 

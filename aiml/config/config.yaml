@@ -25,9 +25,8 @@ classifier:
   model_architecture: "mobilenet_v2"
 
 hotspot:
-  eps: 0.005 # ~500 meters
+  radius_m: 500 # two reports this close count as neighbours
   min_samples: 5
-  metric: "haversine"
 
 prediction:
   history_days: 90

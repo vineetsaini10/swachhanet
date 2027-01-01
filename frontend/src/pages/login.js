@@ -4,30 +4,41 @@ import Link from 'next/link'
 import toast from 'react-hot-toast'
 import useAuthStore from '../context/authStore'
 
+// Accounts created by `npm run seed`. Shown only when NEXT_PUBLIC_DEMO_MODE=true.
+const DEMO_ACCOUNTS = [
+  { label: 'Citizen', phone: '+919876543210', password: 'citizen123' },
+  { label: 'Authority', phone: '+919876543211', password: 'authority123' },
+]
+const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true'
+
 export default function LoginPage() {
   const router  = useRouter()
   const login   = useAuthStore(s => s.login)
   const [form, setForm]     = useState({ phone: '', password: '' })
   const [loading, setLoading] = useState(false)
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
+  const signIn = async (phone, password) => {
     setLoading(true)
     try {
-      const { role } = await login(form.phone, form.password)
+      const { role } = await login(phone, password)
       toast.success('Welcome back!')
       router.push(role === 'authority' || role === 'admin' ? '/authority/dashboard' : '/citizen/dashboard')
     } catch (err) {
       const msg = err.response?.data?.message || err.response?.data?.error || 'Invalid credentials'
       if (err.response?.data?.code === 'UNVERIFIED') {
         toast.error('Phone not verified')
-        router.push(`/verify-otp?phone=${form.phone}`)
+        router.push(`/verify-otp?phone=${encodeURIComponent(phone)}`)
       } else {
         toast.error(msg)
       }
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    signIn(form.phone, form.password)
   }
 
   return (
@@ -91,6 +102,20 @@ export default function LoginPage() {
               {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
+
+          {DEMO_MODE && (
+            <div className="mt-5 pt-5 border-t border-slate-100">
+              <p className="text-xs text-slate-500 text-center mb-2">Just looking? Open the demo as</p>
+              <div className="grid grid-cols-2 gap-3">
+                {DEMO_ACCOUNTS.map(a => (
+                  <button key={a.label} type="button" disabled={loading}
+                    onClick={() => signIn(a.phone, a.password)} className="btn-secondary py-2 justify-center">
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <p className="text-center text-sm text-slate-500 mt-4">
             New to SwachhaNet?{' '}

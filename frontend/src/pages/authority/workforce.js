@@ -25,7 +25,7 @@ export default function WorkforcePage() {
 
   const statusMut = useMutation({
     mutationFn: ({ id, status }) => workersAPI.updateStatus(id, status),
-    onSuccess: () => { toast.success('Status updated'); qc.invalidateQueries(['all-workers']) },
+    onSuccess: () => { toast.success('Status updated'); qc.invalidateQueries({ queryKey: ['all-workers-v2'] }) },
   })
 
   const workers   = data?.workers || []

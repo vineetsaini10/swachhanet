@@ -1,3 +1,5 @@
+const fs = require('fs/promises');
+const path = require('path');
 const axios = require('axios');
 const FormData = require('form-data');
 const logger = require('../utils/logger');
@@ -23,8 +25,9 @@ class AIService {
 
         return response.data;
       } catch (error) {
-        if (i === retries - 1) {
-          logger.error(`Failed to call AIML /predict-waste after ${retries} attempts:`, error.message);
+        const badRequest = error.response?.status >= 400 && error.response.status < 500; // retrying cannot help
+        if (badRequest || i === retries - 1) {
+          logger.error(`Failed to call AIML /predict-waste after ${i + 1} attempt(s):`, error.message);
           throw error;
         }
         logger.warn(`Retry ${i + 1}/${retries} for /predict-waste in ${delay}ms...`);
@@ -36,6 +39,14 @@ class AIService {
 
   async classifyFromUrl(imageUrl) {
     try {
+      // Photos kept on disk (no ImageKit) have a relative URL, so read the file directly.
+      if (imageUrl.startsWith('/uploads/')) {
+        const filename = path.basename(imageUrl);
+        const buffer = await fs.readFile(path.resolve(__dirname, '../../uploads/complaints', filename));
+        const type = { '.png': 'image/png', '.webp': 'image/webp', '.bmp': 'image/bmp' }[path.extname(filename)] || 'image/jpeg';
+        return await this.predictWaste(buffer, type, filename);
+      }
+
       const imageResponse = await axios.get(imageUrl, {
         responseType: 'arraybuffer',
         timeout: 10000,

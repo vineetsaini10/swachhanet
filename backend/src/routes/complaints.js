@@ -1,6 +1,6 @@
 const router  = require('express').Router();
 const multer  = require('multer');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
 const axios   = require('axios');
 const fs = require('fs');
 const path = require('path');
@@ -10,15 +10,25 @@ const mongoose = require('mongoose');
 const Complaint    = require('../models/Complaint');
 const Worker       = require('../models/Worker');
 const Ward         = require('../models/Ward');
+const { resolveWardScope, parsePaging } = require('../utils/wardScope');
 const { authenticate, authorize } = require('../middleware/auth');
 const { awardPoints }             = require('../services/gamificationService');
 const { notifyAuthorities }       = require('../services/notificationService');
 const { notifyCitizen }           = require('../services/notificationService');
+const { assignWorker, releaseWorkers } = require('../services/workforceService');
 const { queueAIClassification }   = require('../jobs/aiQueue');
 const logger = require('../utils/logger');
 const { ok, fail } = require('../utils/response');
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+const IMAGE_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/bmp': 'bmp' };
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (IMAGE_EXTENSIONS[file.mimetype]) return cb(null, true);
+    return cb(Object.assign(new Error(`Unsupported file type: ${file.mimetype}`), { status: 400 }));
+  },
+});
 const imagekit = (process.env.IMAGEKIT_PUBLIC_KEY && process.env.IMAGEKIT_PRIVATE_KEY && process.env.IMAGEKIT_URL_ENDPOINT)
   ? new ImageKit({
       publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
@@ -40,34 +50,10 @@ const SORT_MAP = {
   priority_low: { priority: 1, createdAt: -1 },
 };
 
-function resolveWardScope(req, requestedWardId) {
-  if (requestedWardId && !mongoose.isValidObjectId(requestedWardId)) {
-    return { error: { status: 400, message: 'Invalid ward_id' } };
-  }
-
-  if (req.user.role === 'authority') {
-    const ownWardId = req.user.wardId ? String(req.user.wardId) : null;
-    if (!ownWardId) {
-      logger.warn(`Authority user [${req.user._id}] is not assigned to any ward. Showing all complaints.`);
-      return { wardId: undefined }; // Fallback: show all complaints
-    }
-    if (requestedWardId && String(requestedWardId) !== ownWardId) {
-      return { error: { status: 403, message: 'Authority users can only access their assigned ward' } };
-    }
-    return { wardId: ownWardId };
-  }
-
-  if (req.user.role === 'admin') {
-    return { wardId: requestedWardId || undefined };
-  }
-
-  return { wardId: undefined };
-}
-
 async function uploadToStorage(buffer, mimetype) {
   const uploadsDir = path.resolve(__dirname, '../../uploads/complaints');
   fs.mkdirSync(uploadsDir, { recursive: true });
-  const filename = `${uuidv4()}.jpg`;
+  const filename = `${randomUUID()}.${IMAGE_EXTENSIONS[mimetype] || 'jpg'}`;
   const outPath = path.join(uploadsDir, filename);
 
   if (imagekit) {
@@ -108,7 +94,10 @@ router.post('/', authenticate, upload.single('image'), async (req, res, next) =>
   try {
     const { issue_type, lat, lng, description } = req.body;
     if (!issue_type || lat === undefined || lng === undefined) return fail(res, 400, 'issue_type, lat, lng required');
-    if (Number.isNaN(Number(lat)) || Number.isNaN(Number(lng))) return fail(res, 400, 'lat/lng must be valid numbers');
+    const latNum = Number(lat);
+    const lngNum = Number(lng);
+    if (!(Math.abs(latNum) <= 90) || !(Math.abs(lngNum) <= 180)) return fail(res, 400, 'lat/lng must be valid coordinates');
+    if (!Object.prototype.hasOwnProperty.call(PRIORITY_MAP, issue_type)) return fail(res, 400, 'Invalid issue_type');
 
     let imageUrl = null;
     if (req.file) imageUrl = await uploadToStorage(req.file.buffer, req.file.mimetype);
@@ -123,7 +112,7 @@ router.post('/', authenticate, upload.single('image'), async (req, res, next) =>
       const ward = await Ward.findOne({
         boundary: {
           $geoIntersects: {
-            $geometry: { type: 'Point', coordinates: [parseFloat(lng), parseFloat(lat)] }
+            $geometry: { type: 'Point', coordinates: [lngNum, latNum] }
           }
         }
       }).select('_id').lean();
@@ -137,7 +126,7 @@ router.post('/', authenticate, upload.single('image'), async (req, res, next) =>
       issueType: issue_type,
       priority,
       imageUrl,
-      location:  { type: 'Point', coordinates: [parseFloat(lng), parseFloat(lat)] },
+      location:  { type: 'Point', coordinates: [lngNum, latNum] },
       address,
       description: description || '',
     });
@@ -160,14 +149,14 @@ router.post('/', authenticate, upload.single('image'), async (req, res, next) =>
 // GET /complaints
 router.get('/', authenticate, async (req, res, next) => {
   try {
-    const { status, issue_type, priority, start_date, end_date, page = 1, limit = 20, ward_id, sort = 'priority_high' } = req.query;
+    const { status, issue_type, priority, start_date, end_date, ward_id, sort = 'priority_high' } = req.query;
     const filter = {};
 
     if (!SORT_MAP[sort]) return fail(res, 400, 'Invalid sort option');
 
     if (req.user.role === 'citizen') filter.userId = req.user._id;
     else {
-      const scope = resolveWardScope(req, ward_id);
+      const scope = resolveWardScope(req.user, ward_id);
       if (scope.error) return fail(res, scope.error.status, scope.error.message);
       if (scope.wardId) filter.wardId = scope.wardId;
     }
@@ -181,19 +170,20 @@ router.get('/', authenticate, async (req, res, next) => {
       if (end_date)   filter.createdAt.$lte = new Date(end_date);
     }
 
-    const skip  = (page - 1) * limit;
+    const { page, limit, skip } = parsePaging(req.query);
     const [data, total] = await Promise.all([
       Complaint.find(filter)
         .populate('userId', 'name')
         .populate('wardId', 'name city')
+        .select('-upvotedBy')
         .sort(SORT_MAP[sort])
-        .skip(skip).limit(Number(limit)).lean(),
+        .skip(skip).limit(limit).lean(),
       Complaint.countDocuments(filter),
     ]);
 
     const payload = {
       data,
-      meta: { total, page: Number(page), limit: Number(limit), pages: Math.ceil(total / limit) },
+      meta: { total, page, limit, pages: Math.ceil(total / limit) },
     };
     return ok(res, payload, 'Complaints fetched');
   } catch (err) { next(err); }
@@ -212,6 +202,7 @@ router.get('/:id', authenticate, async (req, res, next) => {
       .populate('userId', 'name phone')
       .populate('wardId', 'name city')
       .populate('assignments.workerId', 'name phone')
+      .select('-upvotedBy')
       .lean();
     if (!complaint) return fail(res, 404, 'Complaint not found');
     return ok(res, complaint, 'Complaint fetched');
@@ -226,23 +217,30 @@ router.put('/:id/status', authenticate, authorize('authority', 'admin'), async (
     if (!valid.includes(status)) return fail(res, 400, 'Invalid status');
     if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 400, 'Invalid complaint id');
 
-    const update = { status, rejectionNote: rejection_note || undefined };
-    if (status === 'resolved') update.resolvedAt = new Date();
+    const scope = req.user.role === 'authority' && req.user.wardId
+      ? { _id: req.params.id, wardId: req.user.wardId }
+      : { _id: req.params.id };
+    const update = { $set: { status } };
+    if (status === 'rejected' && rejection_note) update.$set.rejectionNote = rejection_note;
+    else update.$unset = { rejectionNote: 1 };
+    if (status === 'resolved') update.$set.resolvedAt = new Date();
+    else update.$unset = { ...update.$unset, resolvedAt: 1 };
 
-    const complaint = await Complaint.findOneAndUpdate(
-      req.user.role === 'authority' && req.user.wardId
-        ? { _id: req.params.id, wardId: req.user.wardId }
-        : { _id: req.params.id },
-      update,
-      { new: true }
-    );
-    if (!complaint) return fail(res, 404, 'Complaint not found');
-    await notifyCitizen(
-      complaint.userId,
-      `Complaint ${status.replace('_', ' ')}`,
-      `Your complaint status is now "${status.replace('_', ' ')}".`,
-      { complaintId: complaint._id, status }
-    );
+    // Returns the document as it was, so side effects run only on a real change.
+    const before = await Complaint.findOneAndUpdate(scope, update, { returnDocument: 'before' });
+    if (!before) return fail(res, 404, 'Complaint not found');
+
+    if (before.status !== status) {
+      if (['resolved', 'rejected', 'pending'].includes(status)) await releaseWorkers(before._id, { completed: status === 'resolved' });
+      if (status === 'resolved' && !before.resolvedAt) await awardPoints(before.userId, 'complaint_resolved');
+      await notifyCitizen(
+        before.userId,
+        `Complaint ${status.replace('_', ' ')}`,
+        `Your complaint status is now "${status.replace('_', ' ')}".`,
+        { complaintId: before._id, status }
+      );
+    }
+    const complaint = await Complaint.findById(before._id).select('-upvotedBy');
     return ok(res, { complaint }, 'Complaint status updated');
   } catch (err) { next(err); }
 });
@@ -261,23 +259,15 @@ router.post('/:id/assign', authenticate, authorize('authority', 'admin'), async 
       return fail(res, 403, 'Worker does not belong to your ward');
     }
 
-    const complaint = await Complaint.findOneAndUpdate(
-      req.user.role === 'authority' && req.user.wardId
+    const complaint = await assignWorker({
+      filter: req.user.role === 'authority' && req.user.wardId
         ? { _id: req.params.id, wardId: req.user.wardId }
         : { _id: req.params.id },
-      {
-        status: 'assigned',
-        $push: {
-          assignments: {
-            workerId:   worker_id,
-            assignedBy: req.user._id,
-            notes:      notes || undefined,
-          },
-        },
-      },
-      { new: true }
-    );
-    if (!complaint) return fail(res, 404, 'Complaint not found');
+      workerId: worker_id,
+      assignedBy: req.user._id,
+      notes,
+    });
+    if (!complaint) return fail(res, 404, 'Open complaint not found');
     await notifyCitizen(
       complaint.userId,
       'Complaint assigned',
@@ -292,11 +282,17 @@ router.post('/:id/assign', authenticate, authorize('authority', 'admin'), async 
 router.post('/:id/upvote', authenticate, async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 400, 'Invalid complaint id');
-    const filter = { _id: req.params.id };
-    if (req.user.role === 'citizen') filter.userId = req.user._id;
-    const c = await Complaint.findOneAndUpdate(filter, { $inc: { upvotes: 1 } }, { new: true });
-    if (!c) return fail(res, 404, 'Complaint not found');
-    const payload = { id: c._id, upvotes: c.upvotes };
+    // The $ne filter makes this one vote per user, even for simultaneous clicks.
+    const voted = await Complaint.findOneAndUpdate(
+      { _id: req.params.id, upvotedBy: { $ne: req.user._id } },
+      { $inc: { upvotes: 1 }, $addToSet: { upvotedBy: req.user._id } },
+      { returnDocument: 'after' }
+    );
+    if (!voted) {
+      const exists = await Complaint.exists({ _id: req.params.id });
+      return exists ? fail(res, 409, 'You already upvoted this') : fail(res, 404, 'Complaint not found');
+    }
+    const payload = { id: voted._id, upvotes: voted.upvotes };
     return ok(res, payload, 'Upvoted');
   } catch (err) { next(err); }
 });

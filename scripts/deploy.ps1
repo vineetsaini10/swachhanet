@@ -81,9 +81,6 @@ if ($LASTEXITCODE -ne 0) {
 $envMap = Parse-EnvFile $EnvFile
 Assert-StrongSecret $envMap "JWT_SECRET"
 Assert-StrongSecret $envMap "JWT_REFRESH_SECRET"
-if (-not $envMap.ContainsKey("NEXT_PUBLIC_MAPBOX_TOKEN") -or [string]::IsNullOrWhiteSpace($envMap["NEXT_PUBLIC_MAPBOX_TOKEN"])) {
-  Fail "Missing NEXT_PUBLIC_MAPBOX_TOKEN in $EnvFile"
-}
 
 Write-Step "Validating compose configuration"
 & docker compose --env-file $EnvFile -f $ComposeFile config 1>$null

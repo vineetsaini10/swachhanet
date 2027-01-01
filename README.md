@@ -1,177 +1,110 @@
-# SwachhaNet — Digital Brain for Waste Management
+# EcoIntellect (SwachhaNet): smart waste management
 
-> **Team project, Hackathon 4.0 at SRMS CET Bareilly (April 2026),** theme "Tech Solutions for Advancing SDGs". Original team repo: [vineetsaini10/finalsrmsproject](https://github.com/vineetsaini10/finalsrmsproject).
+[![CI](https://github.com/udsingh2024/EcoIntellect-SwachhaNet/actions/workflows/main.yml/badge.svg)](https://github.com/udsingh2024/EcoIntellect-SwachhaNet/actions/workflows/main.yml)
 
-SwachhaNet (EcoIntellect) helps Indian cities manage waste. Citizens report waste with a photo, a PyTorch model classifies the waste type, and authorities track complaints, workers and hotspots on a dashboard.
+Citizens report waste with a photo and their location. The app names the type of waste, tells them how to dispose of it, and sends the report to the right city ward. Ward staff see reports on a map, send the nearest free worker, and track each report until it is resolved.
 
-![Next.js](https://img.shields.io/badge/Next.js-000000?logo=nextdotjs&logoColor=white) ![Node.js](https://img.shields.io/badge/Node.js-339933?logo=nodedotjs&logoColor=white) ![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white) ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+Team project, built at the 36-hour Hackathon 4.0, SRMS CET Bareilly (April 2026), and improved since. Original team repo: [vineetsaini10/finalsrmsproject](https://github.com/vineetsaini10/finalsrmsproject).
 
+![Reporting waste, with disposal advice](docs/screenshots/report.png)
 
-## 🚀 Quick Start (Windows)
-To run the entire system (AI, Backend, and Frontend):
-1. Ensure both **Python 3.10+** and **Node.js 18+** are installed and added to your **System PATH**.
-2. Double-click **`run_all.bat`** in the root directory.
-3. Three command prompt windows will open. Wait for dependencies to install (this may take a few minutes on first run).
-4. Once all three are running, navigate to `http://localhost:3000/ai-dashboard`.
+| Complaint management | Analytics |
+| --- | --- |
+| ![Complaint list with worker assignment](docs/screenshots/complaints.png) | ![Ward analytics](docs/screenshots/analytics.png) |
 
-### Troubleshooting Windows Setup
-- **Python errors?** Ensure you have the [latest Python](https://www.python.org/downloads/) installed.
-- **Node errors?** Make sure you have [Node.js](https://nodejs.org/) installed.
-- **Port conflicts?** If a service fails to start, check if port 8000, 5000, or 3000 is occupied.
+## What it does
 
----
+**Citizens**
+- Report waste with a photo (upload or camera) and GPS location
+- See the waste category and how to dispose of it
+- Follow each report from submitted to resolved, with notifications
+- Learn through short modules and quizzes, and earn points, badges and streaks
 
-A full-stack AI-powered Waste Management System for Indian Urban Local Bodies (ULBs).
+**Ward staff**
+- Dashboard with urgent reports, resolution rate and a 7-day trend
+- Hotspot map that groups open reports within about 500 m of each other
+- One-click assignment to the nearest available worker
+- CSV export
 
-## Project Structure
+## How it works
 
+```mermaid
+flowchart LR
+  A[Next.js web app] -->|REST, JWT| B[Express API]
+  B --> C[(MongoDB)]
+  B -->|photo job| D[Redis queue]
+  D --> E[Python FastAPI service]
+  B -->|hotspots| E
 ```
-swachhanet/
-├── frontend/        # React.js + Next.js (Citizen & Authority Dashboards)
-├── backend/         # Node.js + Express + Mongoose (MongoDB ODM)
-└── aiml/            # Python FastAPI + ML Models
-```
 
-## Quick Start
+| Part | Built with |
+| --- | --- |
+| `frontend/` | Next.js, React, Tailwind CSS, React Query, Zustand, Leaflet, Chart.js |
+| `backend/` | Node.js, Express, Mongoose, Redis, Bull, JWT |
+| `aiml/` | Python, FastAPI, PyTorch (MobileNetV2 image classifier), scikit-learn (DBSCAN clustering) |
 
-### Prerequisites
-- Node.js 18+
-- Python 3.10+
-- MongoDB 7.0
-- Redis 7+
-- Docker & Docker Compose (recommended)
+Some design choices:
+- **Wards from GPS.** Ward boundaries are stored as polygons, and a MongoDB `$geoIntersects` query finds the ward a report belongs to.
+- **Photos are classified in the background.** Submitting a report does not wait for the model. A Redis queue retries if the Python service is down.
+- **Roles are enforced on the server.** Sign-up always creates a citizen. Only an admin can create staff accounts, and staff can only read their own ward.
+- **Refresh tokens rotate.** Each one works once, and is stored with an expiry index so MongoDB deletes it by itself.
 
-### 1. Start with Docker (Recommended)
+## Run it
+
+You need Node.js 20.19+, Python 3.10+, MongoDB 7 and Redis 7. Or use Docker for everything.
+
+### With Docker
+
 ```bash
-docker-compose up --build
+docker compose up --build
+docker compose exec backend npm run seed
 ```
-Everything starts automatically — MongoDB, Redis, Backend, AI, Frontend.
 
-### 2. Manual Setup
+### Without Docker
 
-**Backend:**
 ```bash
+# API, http://localhost:5000
 cd backend
-cp .env.example .env        
 npm install
-npm run seed                
+npm run setup     # creates .env with random secrets
+npm run seed      # demo data. This wipes the database it points to.
 npm run dev
-```
 
-**Frontend:**
-```bash
-cd frontend
-cp .env.example .env.local
-npm install
-npm run dev
-```
-
-**AI Service:**
-```bash
+# Python service, http://localhost:8000
 cd aiml
-python -m venv venv
-source venv/bin/activate    
+python -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+uvicorn main:app --port 8000
+
+# Web app, http://localhost:3000
+cd frontend
+npm install
+npm run dev
 ```
 
-**MongoDB** (no migration needed — Mongoose creates collections automatically):
+On Windows, `run_all.bat` starts all three. Run `npm run seed` in `backend/` once for demo data.
+
+Demo accounts after seeding:
+
+| Role | Phone | Password |
+| --- | --- | --- |
+| Citizen | +919876543210 | citizen123 |
+| Ward staff | +919876543211 | authority123 |
+
+Set `NEXT_PUBLIC_DEMO_MODE=true` in the frontend to show one-click buttons for these on the login page.
+
+## Tests
+
 ```bash
-# Install MongoDB Community 7.0 from https://www.mongodb.com/try/download/community
-# Default connection: mongodb://localhost:27017/swachhanet
+cd backend && npm test               # API tests, needs MongoDB running
+cd aiml && python -m pytest tests    # Python service tests
+cd backend && npm run smoke          # full flow against a running, seeded stack
 ```
 
-### 3. Smoke Test (Recommended)
-Run the end-to-end smoke test that verifies:
-1. AI image prediction
-2. Hotspot detection
-3. Trend prediction
-4. Auth + complaint submission/list flow
+GitHub Actions runs the API tests, the web build and the Python tests on every push.
 
-From project root:
-```bash
-powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
-```
+## Known limits
 
-Or from service folders:
-```bash
-# backend/
-npm run smoke
-
-# frontend/
-npm run smoke
-```
-
-### 4. Production Deployment (Hardened)
-1. Create a root `.env` file with strong secrets:
-```bash
-JWT_SECRET=replace_with_strong_secret
-JWT_REFRESH_SECRET=replace_with_strong_refresh_secret
-NEXT_PUBLIC_MAPBOX_TOKEN=replace_with_mapbox_token
-```
-
-2. Build and run the hardened production stack:
-```bash
-docker compose -f docker-compose.prod.yml up -d --build
-# or use automated pre-checked deploy
-powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -RunSmoke
-```
-
-3. Verify health:
-```bash
-docker compose -f docker-compose.prod.yml ps
-docker compose -f docker-compose.prod.yml logs -f backend
-```
-
-Production hardening included:
-- Container `HEALTHCHECK` for `frontend`, `backend`, `aiml`, `mongodb`, `redis`
-- `restart: unless-stopped`
-- Non-root runtime users in app containers
-- Backend production env validation (fails fast on missing/weak JWT secrets)
-- Dedicated production compose file without dev bind mounts
-
-## Services & Ports
-| Service   | Port  | Description                          |
-|-----------|-------|--------------------------------------|
-| Frontend  | 3000  | Next.js web app                      |
-| Backend   | 5000  | Node.js REST API                     |
-| AI        | 8000  | FastAPI ML service                   |
-| MongoDB   | 27017 | Primary database (no auth in dev)    |
-| Redis     | 6379  | Cache & message queue                |
-
-## Demo Credentials (after running seed)
-| Role      | Phone          | Password      |
-|-----------|----------------|---------------|
-| Citizen   | +919876543210  | citizen123    |
-| Authority | +919876543211  | authority123  |
-
-## Tech Stack
-- **Frontend:**  Next.js 14, React 18, Tailwind CSS, Mapbox GL, Chart.js, Zustand, React Query
-- **Backend:**   Node.js, Express.js, **Mongoose (MongoDB ODM)**, Redis, JWT, Multer, Bull
-- **AI:**        FastAPI, PyTorch EfficientNet-B3, Scikit-learn DBSCAN, **PyMongo**, LSTM forecasting
-- **Database:**  **MongoDB 7.0** — documents, embedded subdocs, geo indexes (2dsphere)
-- **Cloud:**     AWS (ECS Fargate, **DocumentDB** or Atlas, ElastiCache, S3), Cloudflare CDN
-- **Maps:**      Mapbox GL JS + Google Maps Geocoding API
-
-## MongoDB Collections
-| Collection      | Description                                           |
-|-----------------|-------------------------------------------------------|
-| users           | Citizens, authorities, admins, workers                |
-| wards           | ULB ward boundaries with 2dsphere geo index           |
-| complaints      | Reports with embedded aiResult + assignments array    |
-| workers         | Waste collection workers with live location           |
-| hotspots        | AI-detected high-waste clusters                       |
-| gamification    | Points, badges, levels per citizen                    |
-| trainingmodules | Learning content modules                              |
-| quizattempts    | Quiz submission records                               |
-| notifications   | In-app notifications with TTL auto-cleanup            |
-| refreshtokens   | JWT refresh tokens with TTL index auto-expiry         |
-
-## Key MongoDB Design Decisions
-- **Embedded documents:** AI results and assignment history are embedded inside complaints (avoids joins, fast reads)
-- **2dsphere indexes:** on `location` field in complaints, wards, workers for geospatial queries
-- **TTL indexes:** on `refreshtokens.expiresAt` for automatic token cleanup
-- **$addToSet:** used in gamification to prevent duplicate badge awards
-- **Aggregation pipelines:** used in reports for grouping, counting, and trend analysis
-
-
+- The classifier knows four groups: wet, dry, plastic and hazardous. Its training data puts glass and metal under "hazardous", so a clean steel can is labelled that way.
+- There is no SMS provider yet, so the sign-up OTP is shown on screen in development or when `DEMO_MODE=true`.
+- "Expected next" on a hotspot is a simple estimate from its trend, not a trained forecast.

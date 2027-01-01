@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { formatDistanceToNow } from 'date-fns'
 
-import { complaintsAPI, workersAPI, workforceAPI } from '../../utils/api'
+import { complaintsAPI, workersAPI, workforceAPI, resolveImageUrl } from '../../utils/api'
 import useAuthStore from '../../context/authStore'
 import AuthorityLayout from '../../components/authority/AuthorityLayout'
 import { Badge, PriorityBadge, Tabs, SearchInput, SectionCard, Modal } from '../../components/ui'
@@ -34,13 +34,6 @@ const SORT_OPTIONS = [
   { value: 'priority_high', label: 'Priority high to low' },
   { value: 'priority_low', label: 'Priority low to high' },
 ]
-
-const resolveImageUrl = (path) => {
-  if (!path) return null;
-  if (path.startsWith('http')) return path;
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') || 'http://localhost:5000';
-  return `${baseUrl}${path}`;
-}
 
 export default function AuthorityComplaints() {
   const { user } = useAuthStore()
@@ -82,8 +75,8 @@ export default function AuthorityComplaints() {
     mutationFn: ({ id, wid }) => complaintsAPI.assign(id, wid, notes),
     onSuccess: () => {
       toast.success('Assigned successfully')
-      qc.invalidateQueries(['auth-complaints'])
-      qc.invalidateQueries(['authority-dashboard'])
+      qc.invalidateQueries({ queryKey: ['auth-complaints'] })
+      qc.invalidateQueries({ queryKey: ['authority-dashboard'] })
       setAssignModal(null)
       setWorkerId('')
       setNotes('')
@@ -99,7 +92,7 @@ export default function AuthorityComplaints() {
         setWorkerId(demoWorker._id)
         toast.success('Demo worker is ready')
       }
-      qc.invalidateQueries(['workers', user?.wardId])
+      qc.invalidateQueries({ queryKey: ['workers', user?.wardId] })
     },
     onError: () => toast.error('Failed to create demo worker'),
   })
@@ -108,16 +101,16 @@ export default function AuthorityComplaints() {
     mutationFn: ({ id, status: nextStatus }) => complaintsAPI.updateStatus(id, nextStatus),
     onSuccess: () => {
       toast.success('Status updated')
-      qc.invalidateQueries(['auth-complaints'])
+      qc.invalidateQueries({ queryKey: ['auth-complaints'] })
     },
   })
 
   const smartAssignMut = useMutation({
     mutationFn: id => workforceAPI.assign(id),
     onSuccess: resp => {
-      toast.success(`Smart-assigned to ${resp.worker?.name || 'nearest worker'}`)
-      qc.invalidateQueries(['auth-complaints'])
-      qc.invalidateQueries(['all-workers-v2'])
+      toast.success(`Smart-assigned to ${resp.data?.worker?.name || 'nearest worker'}`)
+      qc.invalidateQueries({ queryKey: ['auth-complaints'] })
+      qc.invalidateQueries({ queryKey: ['all-workers-v2'] })
     },
     onError: err => toast.error(err?.response?.data?.message || 'Smart assignment failed'),
   })
@@ -281,7 +274,7 @@ export default function AuthorityComplaints() {
                   ))}
                   {!filteredComplaints.length && (
                     <tr>
-                      <td colSpan={8} className="text-center py-10 text-slate-400">
+                      <td colSpan={9} className="text-center py-10 text-slate-400">
                         {complaints.length ? 'No complaints match the current search' : 'No complaints found'}
                       </td>
                     </tr>

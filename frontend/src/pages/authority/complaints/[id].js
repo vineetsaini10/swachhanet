@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/router'
-import { complaintsAPI, workersAPI } from '../../../utils/api'
+import { complaintsAPI, workersAPI, resolveImageUrl } from '../../../utils/api'
 import useAuthStore from '../../../context/authStore'
 import AuthorityLayout from '../../../components/authority/AuthorityLayout'
 import { Badge, PriorityBadge, SectionCard, Modal } from '../../../components/ui'
@@ -44,7 +44,7 @@ export default function AuthComplaintDetailPage() {
         setWorkerId(demoWorker._id)
         toast.success('Demo worker is ready')
       }
-      qc.invalidateQueries(["workers", user?.wardId])
+      qc.invalidateQueries({ queryKey: ["workers", user?.wardId] })
     },
     onError: () => toast.error('Failed to create demo worker'),
   })
@@ -84,7 +84,7 @@ export default function AuthComplaintDetailPage() {
           <div className="lg:col-span-2 space-y-5">
             {c.imageUrl && (
               <SectionCard title="Complaint Photo">
-                <div className="p-4"><img src={c.imageUrl} alt="Complaint" className="w-full rounded-xl object-cover max-h-96" /></div>
+                <div className="p-4"><img src={resolveImageUrl(c.imageUrl)} alt="Complaint" className="w-full rounded-xl object-cover max-h-96" /></div>
               </SectionCard>
             )}
             {c.aiResult?.wasteType && (

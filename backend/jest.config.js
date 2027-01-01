@@ -1,9 +1,7 @@
 module.exports = {
   testEnvironment: 'node',
-  verbose: true,
-  collectCoverage: true,
   coverageDirectory: 'coverage',
-  testMatch: ['**/tests/**/*.test.js'],
+  collectCoverageFrom: ['src/**/*.js', '!src/scripts/**', '!src/config/seed.js'],
+  testMatch: ['**/tests/**/*.test.js', '**/__tests__/**/*.test.js'],
   setupFilesAfterEnv: ['./tests/setup.js'],
-  moduleFileExtensions: ['js', 'json'],
 };

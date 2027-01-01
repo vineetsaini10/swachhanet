@@ -4,6 +4,12 @@ import Cookies from 'js-cookie'
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1'
 let refreshPromise = null
 
+// Photos stored by the API itself have a relative path, ImageKit ones a full URL
+export function resolveImageUrl(path) {
+  if (!path) return null
+  return path.startsWith('http') ? path : `${API_BASE_URL.replace(/\/api\/v1\/?$/, '')}${path}`
+}
+
 function clearAuthCookies() {
   Cookies.remove('accessToken')
   Cookies.remove('refreshToken')
@@ -167,7 +173,6 @@ export const userAPI = {
 export const gamificationAPI = {
   leaderboard: (wardId) => api.get('/gamification/leaderboard', { params: { ward_id: wardId } }),
   me: () => api.get('/gamification/me'),
-  update: (payload) => api.post('/gamification/update', payload),
 }
 
 // ── Workers ──────────────────────────────────────────────────────────────────

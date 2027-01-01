@@ -3,7 +3,10 @@ const axios  = require('axios');
 const { authenticate } = require('../middleware/auth');
 const { setEx, get }   = require('../config/redis');
 const Complaint = require('../models/Complaint');
+const { resolveWardScope } = require('../utils/wardScope');
 const { ok, fail } = require('../utils/response');
+
+const hasMapsKey = () => process.env.GMAPS_API_KEY && process.env.GMAPS_API_KEY !== 'your_google_maps_key';
 
 // GET /map/centers
 router.get('/centers', authenticate, async (req, res, next) => {
@@ -11,8 +14,11 @@ router.get('/centers', authenticate, async (req, res, next) => {
     const { lat, lng, radius = 5000, type } = req.query;
     if (!lat || !lng) return fail(res, 400, 'lat and lng are required');
 
+    if (!(Math.abs(Number(lat)) <= 90) || !(Math.abs(Number(lng)) <= 180)) return fail(res, 400, 'Invalid coordinates');
+    if (!hasMapsKey()) return ok(res, { centers: [] }, 'Live center search is not configured');
+
     const cacheKey = `map:centers:${lat}:${lng}:${radius}:${type || 'all'}`;
-    const cached   = await get(cacheKey);
+    const cached   = await get(cacheKey).catch(() => null);
     if (cached) return ok(res, cached, 'Centers fetched');
 
     const typeMap = {
@@ -39,7 +45,7 @@ router.get('/centers', authenticate, async (req, res, next) => {
     }));
 
     const response = { centers };
-    await setEx(cacheKey, 3600, response);
+    await setEx(cacheKey, 3600, response).catch(() => {});
     return ok(res, response, 'Centers fetched');
   } catch (err) { next(err); }
 });
@@ -49,8 +55,9 @@ router.get('/bins', authenticate, async (req, res, next) => {
   try {
     const { ward_id } = req.query;
     const filter = { status: { $in: ['pending', 'assigned', 'in_progress'] }, 'location.coordinates': { $exists: true } };
-    if (ward_id) filter.wardId = ward_id;
-    else if (req.user.wardId) filter.wardId = req.user.wardId;
+    const scope = resolveWardScope(req.user, ward_id);
+    if (scope.error) return fail(res, scope.error.status, scope.error.message);
+    if (scope.wardId) filter.wardId = scope.wardId;
 
     const recent = await Complaint.find(filter)
       .select('location issueType priority updatedAt address')

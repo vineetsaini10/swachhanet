@@ -1,5 +1,6 @@
 const express = require('express');
 const Gamification = require('../models/Gamification');
+const { resolveWardScope } = require('../utils/wardScope');
 const { authenticate } = require('../middleware/auth');
 const { ok, fail } = require('../utils/response');
 const { getLeaderboard } = require('../services/gamificationService');
@@ -10,7 +11,6 @@ const {
   getUserProgress,
   listLearningModules,
   submitQuiz,
-  updateGamification,
 } = require('../services/learningService');
 
 const trainingRouter = express.Router();
@@ -121,8 +121,9 @@ const gamificationRouter = express.Router();
 
 gamificationRouter.get('/leaderboard', authenticate, async (req, res, next) => {
   try {
-    const wardId = req.query.ward_id || req.user.wardId?.toString();
-    const leaderboard = await getLeaderboard(wardId);
+    const scope = resolveWardScope(req.user, req.query.ward_id);
+    if (scope.error) return fail(res, scope.error.status, scope.error.message);
+    const leaderboard = await getLeaderboard(scope.wardId);
     return ok(res, { leaderboard }, 'Leaderboard fetched');
   } catch (err) {
     next(err);
@@ -138,15 +139,7 @@ gamificationRouter.get('/me', authenticate, async (req, res, next) => {
   }
 });
 
-gamificationRouter.post('/update', authenticate, async (req, res, next) => {
-  try {
-    const result = await updateGamification(req.user._id, req.body);
-    if (result.error) return fail(res, result.status, result.error);
-    return ok(res, result.data, 'Gamification updated');
-  } catch (err) {
-    next(err);
-  }
-});
+// Points are only ever awarded by the server (see awardPoints), never by a client request.
 
 module.exports = trainingRouter;
 module.exports.learningRouter = learningRouter;

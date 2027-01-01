@@ -80,7 +80,7 @@ trainingModuleSchema.statics.getFallbackQuizzes = function(category) {
   return FALLBACK_QUIZZES[category] || FALLBACK_QUIZZES.default;
 };
 
-trainingModuleSchema.pre('save', function(next) {
+trainingModuleSchema.pre('save', function() {
   // 1. Ensure content_type is set for microlearning if rich fields are present
   if (this.visualSteps?.length > 0) this.contentType = 'microlearning';
 
@@ -120,8 +120,6 @@ trainingModuleSchema.pre('save', function(next) {
       answerIndex: q.answerIndex
     };
   });
-
-  next();
 });
 
 

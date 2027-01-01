@@ -6,6 +6,10 @@ require('dotenv').config({
   override: shouldOverride,
 });
 
+if (!process.env.JWT_SECRET || !process.env.JWT_REFRESH_SECRET) {
+  throw new Error('JWT_SECRET and JWT_REFRESH_SECRET must be set. Copy .env.example to .env and fill them in.');
+}
+
 module.exports = {
   NODE_ENV: process.env.NODE_ENV || 'development',
   PORT: process.env.PORT || 5000,

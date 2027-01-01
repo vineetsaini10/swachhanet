@@ -3,14 +3,20 @@ const multer = require('multer');
 const Hotspot = require('../models/Hotspot');
 const Complaint = require('../models/Complaint');
 const mongoose = require('mongoose');
+const { resolveWardScope } = require('../utils/wardScope');
 const { authenticate, authorize } = require('../middleware/auth');
 const aiService = require('../services/aiService');
 const { createNotification } = require('../services/notificationService');
 const { findBestWorker } = require('../services/workforceService');
 const User = require('../models/User');
+const { getDisposalAdvice } = require('../config/disposalGuide');
+const { calculateDistance } = require('../services/workforceService');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 const ALLOWED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/jpg', 'image/bmp']);
+
+// The AI service is not reachable: refused, unknown host or timed out.
+const isServiceDown = (err) => ['ECONNREFUSED', 'ENOTFOUND', 'ECONNABORTED', 'ETIMEDOUT'].includes(err.code);
 
 function sendSuccess(res, data, message = 'OK', status = 200) {
   return res.status(status).json({ success: true, data, message });
@@ -66,7 +72,10 @@ function getLevel(score) {
 }
 
 function analyzePeakTime(points) {
-  const hours = points.map(p => new Date(p.createdAt).getHours());
+  // Hour of day in India, whatever time zone the server runs in (UTC+5:30, no DST).
+  const hours = points
+    .filter(p => p.createdAt)
+    .map(p => new Date(new Date(p.createdAt).getTime() + 330 * 60000).getUTCHours());
   if (!hours.length) return 'Unknown';
   const counts = {};
   hours.forEach(h => counts[h] = (counts[h] || 0) + 1);
@@ -90,35 +99,11 @@ function dominantIssueType(points = []) {
 function dominantWardId(points = []) {
   const counts = {};
   for (const p of points) {
-    if (!p?.ward_id) continue;
-    counts[p.ward_id] = (counts[p.ward_id] || 0) + 1;
+    const ward = p?.ward_id || p?.wardId;
+    if (!ward) continue;
+    counts[ward] = (counts[ward] || 0) + 1;
   }
   return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-}
-
-function resolveWardScope(req, requestedWardId) {
-  if (requestedWardId && !mongoose.isValidObjectId(requestedWardId)) {
-    return { error: { status: 400, message: 'Invalid ward_id' } };
-  }
-
-  const role = req.user?.role;
-  const ownWardId = req.user?.wardId ? String(req.user.wardId) : null;
-
-  if (role === 'authority') {
-    if (!ownWardId) {
-      return { wardId: undefined }; // Fallback: show all if not assigned
-    }
-    if (requestedWardId && String(requestedWardId) !== ownWardId) {
-      return { error: { status: 403, message: 'Authority users can only access their assigned ward' } };
-    }
-    return { wardId: ownWardId };
-  }
-
-  if (role === 'admin') {
-    return { wardId: requestedWardId || undefined };
-  }
-
-  return { error: { status: 403, message: 'Insufficient permissions' } };
 }
 
 async function generateHotspotsFromComplaints({ wardId, days, persist = true }) {
@@ -131,7 +116,7 @@ async function generateHotspotsFromComplaints({ wardId, days, persist = true }) 
   if (wardId) filter.wardId = wardId;
 
   const complaints = await Complaint.find(filter)
-    .select('wardId location issueType priority')
+    .select('wardId location issueType priority createdAt')
     .lean();
 
   if (!complaints.length) {
@@ -162,19 +147,16 @@ async function generateHotspotsFromComplaints({ wardId, days, persist = true }) 
   const clusters = Array.isArray(detection?.clusters) ? detection.clusters : [];
 
   // Fetch previous hotspots for trend detection
-  const prevHotspots = await Hotspot.find({ wardId, periodDays: days }).lean();
+  const prevHotspots = await Hotspot.find(buildHotspotDeleteFilter(wardId, days)).lean();
 
   const docs = await Promise.all(clusters.map(async (cluster) => {
     const points = Array.isArray(cluster.points) ? cluster.points : [];
-    // The points from aiService might not have createdAt, so we map them back to complaints if needed
-    // But for now we'll use the original complaints that formed this cluster
     const clusterCentroid = [Number(cluster.center?.long || 0), Number(cluster.center?.lat || 0)];
     
-    // Find complaints belonging to this cluster (rough approximation for temporal analysis)
-    const clusterComplaints = complaints.filter(c => {
-      const dist = Math.sqrt(Math.pow(c.location.coordinates[0] - clusterCentroid[0], 2) + Math.pow(c.location.coordinates[1] - clusterCentroid[1], 2));
-      return dist < 0.005; // ~500m radius
-    });
+    // The AI service returns only coordinates, so match them back to the full complaints.
+    const clusterKeys = new Set(points.map(p => `${p.lat},${p.long}`));
+    const clusterComplaints = complaints.filter(c =>
+      clusterKeys.has(`${c.location.coordinates[1]},${c.location.coordinates[0]}`));
 
     const count = Number(cluster.count || clusterComplaints.length || 0);
     const avgPriority = clusterComplaints.length
@@ -187,8 +169,8 @@ async function generateHotspotsFromComplaints({ wardId, days, persist = true }) 
     // Trend Detection
     let trend = 'stable';
     const nearestPrev = prevHotspots.find(h => {
-      const d = Math.sqrt(Math.pow(h.centroid.coordinates[0] - clusterCentroid[0], 2) + Math.pow(h.centroid.coordinates[1] - clusterCentroid[1], 2));
-      return d < 0.002; // Close match
+      const [prevLng, prevLat] = h.centroid.coordinates;
+      return calculateDistance(prevLat, prevLng, clusterCentroid[1], clusterCentroid[0]) < 0.3; // km
     });
     if (nearestPrev) {
       if (count > nearestPrev.complaintCount * 1.2) trend = 'increasing';
@@ -219,8 +201,8 @@ async function generateHotspotsFromComplaints({ wardId, days, persist = true }) 
       periodDays: days,
     };
 
-    // Automated Alerting
-    if (level === 'critical' && persist) {
+    // Alert once, when a cluster becomes critical, not on every refresh.
+    if (level === 'critical' && nearestPrev?.level !== 'critical' && persist) {
       const authorities = await User.find({
         role: { $in: ['authority', 'admin'] },
         $or: [{ wardId: clusterWardId }, { wardId: { $exists: false } }],
@@ -274,6 +256,7 @@ function mapToLegacyClassification(payload) {
     confidence: payload.confidence,
     reliable: payload.is_confident,
     all_scores: payload.probabilities,
+    disposal: getDisposalAdvice(payload.class),
     model_version: payload.model_version || 'aiml-v1',
   };
 }
@@ -286,9 +269,10 @@ async function predictWasteHandler(req, res, next) {
       return sendFail(res, 400, `Unsupported file type: ${file.mimetype}`);
     }
     const result = await aiService.predictWaste(file.buffer, file.mimetype, file.originalname);
-    return sendSuccess(res, result, 'Waste prediction completed');
+    return sendSuccess(res, { ...result, disposal: getDisposalAdvice(result.class) }, 'Waste prediction completed');
   } catch (err) {
-    if (err.code === 'ECONNREFUSED') return sendFail(res, 503, 'AIML service unavailable');
+    if (isServiceDown(err)) return sendFail(res, 503, 'AIML service unavailable');
+    if (err.response?.status === 400) return sendFail(res, 400, 'This photo could not be read. Try another one.');
     return next(err);
   }
 }
@@ -303,7 +287,8 @@ async function detectHotspotHandler(req, res, next) {
     const result = await aiService.detectHotspots(coordinates);
     return sendSuccess(res, result, 'Hotspot detection completed');
   } catch (err) {
-    if (err.code === 'ECONNREFUSED') return sendFail(res, 503, 'AIML service unavailable');
+    if (isServiceDown(err)) return sendFail(res, 503, 'AIML service unavailable');
+    if (err.response?.status === 400) return sendFail(res, 400, 'This photo could not be read. Try another one.');
     return next(err);
   }
 }
@@ -318,7 +303,7 @@ async function predictTrendHandler(req, res, next) {
     const result = await aiService.predictTrend(historical_data, forecast_days);
     return sendSuccess(res, result, 'Trend prediction completed');
   } catch (err) {
-    if (err.code === 'ECONNREFUSED') return sendFail(res, 503, 'AIML service unavailable');
+    if (isServiceDown(err)) return sendFail(res, 503, 'AIML service unavailable');
     return next(err);
   }
 }
@@ -334,20 +319,21 @@ router.post('/classify', authenticate, uploadImage, async (req, res, next) => {
     const prediction = await aiService.predictWaste(file.buffer, file.mimetype, file.originalname);
     return sendSuccess(res, { result: mapToLegacyClassification(prediction) }, 'Classification completed');
   } catch (err) {
-    if (err.code === 'ECONNREFUSED') return sendFail(res, 503, 'AIML service unavailable');
+    if (isServiceDown(err)) return sendFail(res, 503, 'AIML service unavailable');
     return next(err);
   }
 });
 
-// Required AI endpoints
-router.post('/predict-waste', uploadImage, predictWasteHandler);
-router.post('/detect-hotspot', detectHotspotHandler);
-router.post('/predict-trend', predictTrendHandler);
+// These run model inference, so they need a signed-in user
+const staffOnly = authorize('authority', 'admin');
+router.post('/predict-waste', authenticate, uploadImage, predictWasteHandler);
+router.post('/detect-hotspot', authenticate, staffOnly, detectHotspotHandler);
+router.post('/predict-trend', authenticate, staffOnly, predictTrendHandler);
 
 // Compatibility aliases
-router.post('/v2/predict-waste', uploadImage, predictWasteHandler);
-router.post('/v2/detect-hotspot', detectHotspotHandler);
-router.post('/v2/predict-trend', predictTrendHandler);
+router.post('/v2/predict-waste', authenticate, uploadImage, predictWasteHandler);
+router.post('/v2/detect-hotspot', authenticate, staffOnly, detectHotspotHandler);
+router.post('/v2/predict-trend', authenticate, staffOnly, predictTrendHandler);
 
 // Existing data-backed analytics endpoints
 router.get('/hotspots', authenticate, authorize('authority', 'admin'), async (req, res, next) => {
@@ -355,7 +341,7 @@ router.get('/hotspots', authenticate, authorize('authority', 'admin'), async (re
     const days = parseDays(req.query.days, 7);
     const refresh = String(req.query.refresh || '').toLowerCase() === 'true';
     const requestedWardId = req.query.ward_id;
-    const scope = resolveWardScope(req, requestedWardId);
+    const scope = resolveWardScope(req.user, requestedWardId);
     if (scope.error) {
       return sendFail(res, scope.error.status, scope.error.message);
     }
@@ -393,7 +379,7 @@ router.post('/hotspots/refresh', authenticate, authorize('authority', 'admin'), 
   try {
     const days = parseDays(req.body?.days, 7);
     const requestedWardId = req.body?.ward_id;
-    const scope = resolveWardScope(req, requestedWardId);
+    const scope = resolveWardScope(req.user, requestedWardId);
     if (scope.error) {
       return sendFail(res, scope.error.status, scope.error.message);
     }
@@ -420,12 +406,14 @@ router.get('/predictions/ward/:id', authenticate, authorize('authority', 'admin'
   return sendFail(res, 501, 'Ward prediction endpoint is not enabled in AIML v2');
 });
 
-router.get('/heatmap', authenticate, async (req, res, next) => {
+router.get('/heatmap', authenticate, staffOnly, async (req, res, next) => {
   try {
-    const { ward_id, days = 30 } = req.query;
-    const since = new Date(Date.now() - Number(days) * 24 * 60 * 60 * 1000);
+    const days = parseDays(req.query.days, 30);
+    const scope = resolveWardScope(req.user, req.query.ward_id);
+    if (scope.error) return sendFail(res, scope.error.status, scope.error.message);
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const filter = { createdAt: { $gte: since }, 'location.coordinates': { $exists: true } };
-    if (ward_id) filter.wardId = ward_id;
+    if (scope.wardId) filter.wardId = scope.wardId;
 
     const complaints = await Complaint.find(filter).select('location priority issueType').lean();
     const points = complaints.map(c => ({

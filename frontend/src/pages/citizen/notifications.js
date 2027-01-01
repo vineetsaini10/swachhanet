@@ -20,21 +20,21 @@ export default function NotificationsPage() {
   const hasAccessToken = typeof window !== 'undefined' && !!Cookies.get('accessToken')
 
   const { data, isLoading } = useQuery({
-    queryKey: ['notifications', user?._id],
+    queryKey: ['notifications', user?.id],
     queryFn:  () => notificationsAPI.list({ limit: 30 }),
     select: d => d.data,
-    enabled: Boolean(user?._id && isAuthenticated && hasAccessToken),
+    enabled: Boolean(user?.id && isAuthenticated && hasAccessToken),
     retry: false,
   })
 
   const markAllMut = useMutation({
     mutationFn: notificationsAPI.markAllRead,
-    onSuccess: () => { toast.success('All marked as read'); qc.invalidateQueries(['notifications']); qc.invalidateQueries(['notif-count']) },
+    onSuccess: () => { toast.success('All marked as read'); qc.invalidateQueries({ queryKey: ['notifications'] }); qc.invalidateQueries({ queryKey: ['notif-count'] }) },
   })
 
   const markMut = useMutation({
     mutationFn: (id) => notificationsAPI.markRead(id),
-    onSuccess: () => { qc.invalidateQueries(['notifications']); qc.invalidateQueries(['notif-count']) },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['notifications'] }); qc.invalidateQueries({ queryKey: ['notif-count'] }) },
   })
 
   const notifications = data?.notifications || []

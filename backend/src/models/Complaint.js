@@ -20,6 +20,7 @@ const complaintSchema = new Schema({
   description:   { type: String },
   rejectionNote: { type: String },
   upvotes:       { type: Number, default: 0 },
+  upvotedBy:     [{ type: Schema.Types.ObjectId, ref: 'User' }],
   resolvedAt:    { type: Date },
 
   // Embedded AI result (denormalized for speed)
@@ -43,7 +44,7 @@ const complaintSchema = new Schema({
   }],
 }, { timestamps: true });
 
-complaintSchema.index({ wardId: 1 });
+complaintSchema.index({ wardId: 1, status: 1, createdAt: -1 }); // dashboard and ward lists
 complaintSchema.index({ status: 1 });
 complaintSchema.index({ priority: -1 });
 complaintSchema.index({ createdAt: -1 });

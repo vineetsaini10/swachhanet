@@ -18,7 +18,7 @@ export default function LeaderboardPage() {
   return (
     <div>
       <div className="page-header">
-        <div><h1 className="page-title">🏆 Leaderboard</h1><p className="page-sub">{user?.wardName} · Top eco citizens this month</p></div>
+        <div><h1 className="page-title">🏆 Leaderboard</h1><p className="page-sub">{user?.wardName} · Top eco citizens</p></div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -63,7 +63,7 @@ export default function LeaderboardPage() {
                   </thead>
                   <tbody>
                     {lb.map((e, i) => {
-                      const isMe = e.name === user?.name
+                      const isMe = e.userId === user?.id
                       return (
                         <tr key={i} className={isMe ? 'bg-green-50' : ''}>
                           <td className="font-bold text-slate-500">{i < 3 ? MEDAL[i] : `${i+1}`}</td>

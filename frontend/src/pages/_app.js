@@ -24,7 +24,7 @@ export default function App({ Component, pageProps }) {
 
   useEffect(() => {
     const path = router.pathname
-    const publicPaths = ['/login', '/register']
+    const publicPaths = ['/login', '/register', '/verify-otp']
     const isPublic = publicPaths.includes(path)
     const hasSessionToken = Cookies.get('accessToken') || Cookies.get('refreshToken')
 

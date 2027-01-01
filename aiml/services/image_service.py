@@ -108,8 +108,8 @@ class ImageClassificationService:
     def predict(self, image_bytes: bytes) -> dict:
         """Runs inference on the provided image bytes."""
         self._load_model()
+        input_tensor = self.process_image(image_bytes)  # ValueError here means a bad upload, not a server fault
         try:
-            input_tensor = self.process_image(image_bytes)
             with torch.no_grad():
                 outputs = self.model(input_tensor)
                 probabilities = torch.nn.functional.softmax(outputs[0], dim=0)

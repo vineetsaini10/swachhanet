@@ -1,24 +1,15 @@
 const router = require('express').Router();
 const Worker = require('../models/Worker');
+const { resolveWardScope } = require('../utils/wardScope');
 const { authenticate, authorize } = require('../middleware/auth');
 const { ok, fail } = require('../utils/response');
-const mongoose = require('mongoose');
 
-function resolveWardScope(req, requestedWardId) {
-  if (requestedWardId && !mongoose.isValidObjectId(requestedWardId)) {
-    return { error: { status: 400, message: 'Invalid ward_id' } };
-  }
-
-  if (req.user.role === 'authority') {
-    const ownWardId = req.user.wardId ? String(req.user.wardId) : null;
-    if (!ownWardId) return { wardId: undefined }; // Fallback: show all if not assigned
-    if (requestedWardId && String(requestedWardId) !== ownWardId) {
-      return { error: { status: 403, message: 'Authority users can only access their assigned ward' } };
-    }
-    return { wardId: ownWardId };
-  }
-
-  return { wardId: requestedWardId || req.user.wardId || undefined };
+// Workers may only touch their own record, authority users only their ward's.
+function workerFilter(req) {
+  const filter = { _id: req.params.id };
+  if (req.user.role === 'worker') filter.userId = req.user._id;
+  if (req.user.role === 'authority' && req.user.wardId) filter.wardId = req.user.wardId;
+  return filter;
 }
 
 // GET /workers
@@ -26,7 +17,7 @@ router.get('/', authenticate, authorize('authority', 'admin'), async (req, res, 
   try {
     const { status, ward_id } = req.query;
     const filter = {};
-    const scope = resolveWardScope(req, ward_id);
+    const scope = resolveWardScope(req.user, ward_id);
     if (scope.error) return fail(res, scope.error.status, scope.error.message);
     if (scope.wardId) filter.wardId = scope.wardId;
     if (status)          filter.status  = status;
@@ -43,7 +34,7 @@ router.get('/', authenticate, authorize('authority', 'admin'), async (req, res, 
 // GET /workers/:id
 router.get('/:id', authenticate, authorize('authority', 'admin'), async (req, res, next) => {
   try {
-    const worker = await Worker.findById(req.params.id).populate('wardId', 'name city').lean();
+    const worker = await Worker.findOne(workerFilter(req)).populate('wardId', 'name city').lean();
     if (!worker) return fail(res, 404, 'Worker not found');
     return ok(res, worker, 'Worker fetched');
   } catch (err) { next(err); }
@@ -53,10 +44,11 @@ router.get('/:id', authenticate, authorize('authority', 'admin'), async (req, re
 router.put('/:id/status', authenticate, authorize('authority', 'admin', 'worker'), async (req, res, next) => {
   try {
     const { status, lat, lng } = req.body;
+    if (!['available', 'busy', 'break', 'offline'].includes(status)) return fail(res, 400, 'Invalid status');
     const update = { status };
-    if (lat && lng) update.currentLocation = { type: 'Point', coordinates: [parseFloat(lng), parseFloat(lat)] };
+    if (lat !== undefined && lng !== undefined) update.currentLocation = { type: 'Point', coordinates: [parseFloat(lng), parseFloat(lat)] };
 
-    const worker = await Worker.findByIdAndUpdate(req.params.id, update, { new: true });
+    const worker = await Worker.findOneAndUpdate(workerFilter(req), update, { returnDocument: 'after' });
     if (!worker) return fail(res, 404, 'Worker not found');
     return ok(res, worker, 'Worker status updated');
   } catch (err) { next(err); }

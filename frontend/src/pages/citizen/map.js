@@ -41,10 +41,6 @@ export default function MapPage() {
     )
   }, [])
 
-  useEffect(() => { 
-    if (userLoc) fetchCenters(userLoc.lat, userLoc.lng, filter) 
-  }, [userLoc, filter])
-
   const fetchCenters = async (lat, lng, type) => {
     setLoading(true)
     try {
@@ -65,6 +61,10 @@ export default function MapPage() {
       setLoading(false) 
     }
   }
+
+  useEffect(() => { 
+    if (userLoc) fetchCenters(userLoc.lat, userLoc.lng, filter) 
+  }, [userLoc, filter])
 
   // Derived filtered & sorted list
   const displayCenters = centers

@@ -20,7 +20,7 @@ start "EcoIntellect-AI" cmd /k "cd /d %~dp0aiml && IF NOT EXIST venv (python -m 
 
 :: --- NODE BACKEND ---
 echo [3/4] Starting Node.js Backend (Express)...
-start "EcoIntellect-Backend" cmd /k "cd /d %~dp0backend && npm install && npm run dev"
+start "EcoIntellect-Backend" cmd /k "cd /d %~dp0backend && npm install && npm run setup && npm run dev"
 
 :: --- NEXT FRONTEND ---
 echo [4/4] Starting Frontend (Next.js)...
@@ -30,7 +30,7 @@ echo.
 echo ============================================================
 echo   All services are launching in separate windows!
 echo   - AI Dashboard docs: http://localhost:8000/docs
-echo   - Web Frontend:      http://localhost:3000/ai-dashboard
+echo   - Web Frontend:      http://localhost:3000
 echo ============================================================
 echo.
 echo If any window closes instantly, check if Python/Node are in your PATH.

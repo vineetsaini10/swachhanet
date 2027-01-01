@@ -36,7 +36,7 @@ function validateProductionEnv() {
     throw new Error(`Missing required production env vars: ${missing.join(', ')}`);
   }
 
-  const weakSecrets = ['change_me_in_production', 'change_me_refresh_in_production', 'your_super_secret_jwt_key_here', 'your_super_secret_refresh_key_here'];
+  const weakSecrets = ['replace_with_strong_secret', 'replace_with_strong_refresh_secret', 'change_me_in_production', 'change_me_refresh_in_production', 'your_super_secret_jwt_key_here', 'your_super_secret_refresh_key_here'];
   if (weakSecrets.includes(process.env.JWT_SECRET) || weakSecrets.includes(process.env.JWT_REFRESH_SECRET)) {
     throw new Error('Refusing to start with insecure JWT secrets in production');
   }
@@ -54,7 +54,8 @@ app.use(cors({
 app.use(morgan('combined', { stream: { write: msg => logger.info(msg.trim()) } }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
+// Photos are shown by the web app on another origin, which helmet blocks by default
+app.use('/uploads', helmet.crossOriginResourcePolicy({ policy: 'cross-origin' }), express.static(path.resolve(__dirname, '../uploads')));
 
 app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -68,6 +69,14 @@ app.get('/health', (req, res) => {
 });
 
 const API = '/api/v1';
+// Slow down password and OTP guessing
+if (env.NODE_ENV !== 'test') {
+  app.use([`${API}/auth/login`, `${API}/auth/register`, `${API}/auth/otp`], rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    message: { success: false, data: null, message: 'Too many attempts. Please try again in 15 minutes.' },
+  }));
+}
 app.use(`${API}/auth`,          authRoutes);
 app.use(`${API}/complaints`,    complaintRoutes);
 app.use(`${API}/ai`,            aiRoutes);

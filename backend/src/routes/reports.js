@@ -2,32 +2,17 @@ const router   = require('express').Router();
 const Complaint = require('../models/Complaint');
 const Worker    = require('../models/Worker');
 const Gamification = require('../models/Gamification');
+const { resolveWardScope } = require('../utils/wardScope');
 const { authenticate, authorize } = require('../middleware/auth');
 const { ok } = require('../utils/response');
+const { toCsv } = require('../utils/csv');
 const mongoose = require('mongoose');
-
-function resolveWardScope(req, requestedWardId) {
-  if (requestedWardId && !mongoose.isValidObjectId(requestedWardId)) {
-    return { error: { status: 400, message: 'Invalid ward_id' } };
-  }
-
-  if (req.user.role === 'authority') {
-    const ownWardId = req.user.wardId ? String(req.user.wardId) : null;
-    if (!ownWardId) return { wardId: undefined }; // Fallback: show all complaints
-    if (requestedWardId && String(requestedWardId) !== ownWardId) {
-      return { error: { status: 403, message: 'Authority users can only access their assigned ward' } };
-    }
-    return { wardId: ownWardId };
-  }
-
-  return { wardId: requestedWardId || req.user.wardId || undefined };
-}
 
 // GET /reports/dashboard
 router.get('/dashboard', authenticate, authorize('authority', 'admin'), async (req, res, next) => {
   try {
     const { period = 'today', ward_id } = req.query;
-    const scope = resolveWardScope(req, ward_id);
+    const scope = resolveWardScope(req.user, ward_id);
     if (scope.error) {
       return res.status(scope.error.status).json({ success: false, data: null, message: scope.error.message });
     }
@@ -36,10 +21,30 @@ router.get('/dashboard', authenticate, authorize('authority', 'admin'), async (r
     const days = intervalMap[period] || 1;
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
-    const baseFilter = wardId ? { wardId } : {};
+    // Aggregation pipelines do not cast strings to ObjectId the way find() does.
+    const baseFilter = wardId ? { wardId: new mongoose.Types.ObjectId(String(wardId)) } : {};
+    const countIf = (...conditions) => ({ $sum: { $cond: [{ $and: conditions }, 1, 0] } });
+    const isResolved = { $eq: ['$status', 'resolved'] };
 
-    const [allComplaints, trend, byType, byStatus] = await Promise.all([
-      Complaint.find(baseFilter).lean(),
+    const [[totals = {}], trend, byType, byStatus] = await Promise.all([
+      // Summary numbers, counted in MongoDB instead of loading every complaint
+      Complaint.aggregate([
+        { $match: baseFilter },
+        { $group: {
+          _id: null,
+          total:         { $sum: 1 },
+          resolved:      countIf(isResolved),
+          resolvedSince: countIf(isResolved, { $gte: ['$resolvedAt', since] }),
+          urgentOpen:    countIf({ $eq: ['$status', 'pending'] }, { $eq: ['$priority', 3] }),
+          inProgress:    countIf({ $eq: ['$status', 'in_progress'] }),
+          created:       countIf({ $gte: ['$createdAt', since] }),
+          avgResolutionMs: { $avg: { $cond: [
+            { $and: [isResolved, { $gt: ['$resolvedAt', null] }] },
+            { $subtract: ['$resolvedAt', '$createdAt'] },
+            null,
+          ] } },
+        } },
+      ]),
 
       // 7-day daily trend
       Complaint.aggregate([
@@ -73,32 +78,17 @@ router.get('/dashboard', authenticate, authorize('authority', 'admin'), async (r
       ]),
     ]);
 
-    const total    = allComplaints.length;
-    const resolved = allComplaints.filter(c => c.status === 'resolved');
-    const resolvedToday = allComplaints.filter(c =>
-      c.status === 'resolved' && new Date(c.resolvedAt) >= since
-    ).length;
-
-    const urgentOpen  = allComplaints.filter(c => c.status === 'pending' && c.priority === 3).length;
-    const inProgress  = allComplaints.filter(c => c.status === 'in_progress').length;
-    const newCount    = allComplaints.filter(c => new Date(c.createdAt) >= since).length;
-    const resRate     = total > 0 ? Math.round((resolved.length / total) * 100 * 10) / 10 : 0;
-
-    const resHours = resolved
-      .filter(c => c.resolvedAt)
-      .map(c => (new Date(c.resolvedAt) - new Date(c.createdAt)) / 3600000);
-    const avgResHours = resHours.length > 0
-      ? Math.round((resHours.reduce((a, b) => a + b, 0) / resHours.length) * 10) / 10
-      : null;
+    const { total = 0, resolved = 0, avgResolutionMs } = totals;
+    const round1 = n => Math.round(n * 10) / 10;
 
     const payload = {
       summary: {
-        urgent_open:       urgentOpen,
-        in_progress:       inProgress,
-        resolved_today:    resolvedToday,
-        new_complaints:    newCount,
-        resolution_rate:   resRate,
-        avg_resolution_hours: avgResHours,
+        urgent_open:          totals.urgentOpen || 0,
+        in_progress:          totals.inProgress || 0,
+        resolved_today:       totals.resolvedSince || 0,
+        new_complaints:       totals.created || 0,
+        resolution_rate:      total ? round1((resolved / total) * 100) : 0,
+        avg_resolution_hours: avgResolutionMs ? round1(avgResolutionMs / 3600000) : null,
       },
       trend,
       by_type:   byType,
@@ -113,7 +103,7 @@ router.get('/export', authenticate, authorize('authority', 'admin'), async (req,
   try {
     const { start_date, end_date, ward_id } = req.query;
     const filter = {};
-    const scope = resolveWardScope(req, ward_id);
+    const scope = resolveWardScope(req.user, ward_id);
     if (scope.error) {
       return res.status(scope.error.status).json({ success: false, data: null, message: scope.error.message });
     }
@@ -136,10 +126,10 @@ router.get('/export', authenticate, authorize('authority', 'admin'), async (req,
       c.address, c.createdAt, c.resolvedAt,
       c.userId?.name, c.wardId?.name,
       c.aiResult?.wasteType, c.aiResult?.confidence,
-    ].map(v => JSON.stringify(v ?? '')).join(','));
+    ]);
 
-    const csv = [headers.join(','), ...rows].join('\n');
-    res.setHeader('Content-Type', 'text/csv');
+    const csv = toCsv(headers, rows);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename=complaints_${Date.now()}.csv`);
     res.send(csv);
   } catch (err) { next(err); }
@@ -148,14 +138,14 @@ router.get('/export', authenticate, authorize('authority', 'admin'), async (req,
 // GET /reports/citizen-participation
 router.get('/citizen-participation', authenticate, authorize('authority', 'admin'), async (req, res, next) => {
   try {
-    const scope = resolveWardScope(req, req.query.ward_id);
+    const scope = resolveWardScope(req.user, req.query.ward_id);
     if (scope.error) {
       return res.status(scope.error.status).json({ success: false, data: null, message: scope.error.message });
     }
     const wardId = scope.wardId;
     const since  = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const filter = { createdAt: { $gte: since } };
-    if (wardId) filter.wardId = wardId;
+    if (wardId) filter.wardId = new mongoose.Types.ObjectId(String(wardId));
 
     const [agg, gamStats] = await Promise.all([
       Complaint.aggregate([

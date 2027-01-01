@@ -185,6 +185,7 @@ describe('AI routes', () => {
       reliable: true,
       all_scores: { dry: 0.88 },
       model_version: 'aiml-v2',
+      disposal: expect.objectContaining({ bin: 'Blue bin (dry waste)' }),
     });
   });
 
@@ -302,6 +303,7 @@ describe('AI routes', () => {
     });
     mockHotspotDeleteMany.mockResolvedValue({ acknowledged: true });
     mockHotspotInsertMany.mockResolvedValue([]);
+    mockHotspotFind.mockReturnValueOnce(createHotspotQueryChain([])); // no earlier hotspots
     mockHotspotFind.mockReturnValueOnce(createHotspotQueryChain([
       {
         _id: '507f1f77bcf86cd799439222',

@@ -230,10 +230,10 @@ async function submitQuiz(userId, payload) {
         completedAt: new Date(),
       },
     },
-    { new: true, upsert: true }
+    { returnDocument: 'after', upsert: true }
   );
 
-  await awardPoints(userId, 'quiz_passed', totalPoints);
+  await awardPoints(userId, passed ? 'quiz_passed' : 'quiz_attempted', totalPoints);
 
   return {
     status: 200,
@@ -358,28 +358,6 @@ async function getUserProgress(userId) {
   };
 }
 
-async function updateGamification(userId, payload = {}) {
-  const action = payload.action;
-  const customPoints = typeof payload.points === 'number' ? payload.points : null;
-
-  if (!action && customPoints === null) {
-    return { status: 400, error: 'action or points is required' };
-  }
-
-  const result = await awardPoints(userId, action || 'custom', customPoints);
-  const profile = await Gamification.findOne({ userId }).lean();
-
-  return {
-    status: 200,
-    data: {
-      awarded: result?.points || customPoints || 0,
-      newBadges: result?.newBadges || [],
-      level: result?.level || profile?.level || 1,
-      gamification: profile || {},
-    },
-  };
-}
-
 module.exports = {
   getLearningModule,
   getQuizByModule,
@@ -387,5 +365,4 @@ module.exports = {
   getUserProgress,
   listLearningModules,
   submitQuiz,
-  updateGamification,
 };
