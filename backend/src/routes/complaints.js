@@ -69,7 +69,7 @@ async function uploadToStorage(buffer, mimetype) {
       const uploadRes = await imagekit.upload({
         file: buffer.toString('base64'),
         fileName: filename,
-        folder: process.env.IMAGEKIT_FOLDER || '/eco-intellect/complaints',
+        folder: process.env.IMAGEKIT_FOLDER || '/swachhanet/complaints',
         useUniqueFileName: false,
         tags: ['complaint-image'],
       });

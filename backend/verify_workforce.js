@@ -3,7 +3,7 @@ const Worker = require('./src/models/Worker');
 const Complaint = require('./src/models/Complaint');
 const { findBestWorker } = require('./src/services/workforceService');
 
-const MONGODB_URI = 'mongodb://localhost:27017/eco-intellect';
+const MONGODB_URI = 'mongodb://localhost:27017/swachhanet';
 
 async function run() {
   await mongoose.connect(MONGODB_URI);

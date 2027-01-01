@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const { TrainingModule } = require('../src/models/Training');
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/eco-intellect';
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/swachhanet';
 
 const MODULES = [
   {
@@ -150,7 +150,7 @@ const MODULES = [
     pointsReward: 30,
     durationMins: 3,
     visualSteps: [
-      { title: 'Reporting', text: 'Report dumping via the Eco-Intellect app.', illustration: 'App UI screenshot simulation' },
+      { title: 'Reporting', text: 'Report dumping via the SwachhaNet app.', illustration: 'App UI screenshot simulation' },
       { title: 'Community', text: 'Encourage neighbors to segregate waste.', illustration: 'People talking' }
     ],
     realLifeExamples: ['Joining a local plogging drive', 'Teaching children about waste'],

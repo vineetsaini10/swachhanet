@@ -118,7 +118,7 @@ export default function SettingsPage() {
           <div className="p-5">
             <div className="flex items-center justify-between p-4 border border-red-100 bg-red-50 rounded-xl">
               <div>
-                <div className="text-sm font-semibold text-red-800">Sign out of Eco-Intellect</div>
+                <div className="text-sm font-semibold text-red-800">Sign out of SwachhaNet</div>
                 <div className="text-xs text-red-500 mt-0.5">You will be redirected to the login page</div>
               </div>
               <button onClick={handleLogout} className="btn-danger btn-sm">Sign Out</button>

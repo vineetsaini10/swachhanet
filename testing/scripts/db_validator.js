@@ -8,7 +8,7 @@ const Ward = require('../../backend/src/models/Ward');
 const Hotspot = require('../../backend/src/models/Hotspot');
 
 async function validateDatabase() {
-  const uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/eco-intellect-test';
+  const uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/swachhanet-test';
   
   try {
     console.log(`Connecting to ${uri}...`);

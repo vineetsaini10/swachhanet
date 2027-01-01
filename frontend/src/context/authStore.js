@@ -50,7 +50,7 @@ const useAuthStore = create(
       })),
     }),
     {
-      name: 'eco-intellect-auth',
+      name: 'swachhanet-auth',
       partialize: (state) => ({ user: state.user, isAuthenticated: state.isAuthenticated }),
     }
   )

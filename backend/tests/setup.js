@@ -6,7 +6,7 @@ const { connectDB, mongoose } = require('../src/config/database');
 beforeAll(async () => {
   if (mongoose.connection.readyState === 0) {
     const base = process.env.MONGODB_URI.replace(/\/[^/]*$/, '');
-    process.env.MONGODB_URI = `${base}/eco-intellect-test-${process.env.JEST_WORKER_ID || 1}`;
+    process.env.MONGODB_URI = `${base}/swachhanet-test-${process.env.JEST_WORKER_ID || 1}`;
     // Build the indexes once, on an empty database, instead of racing autoIndex.
     mongoose.set('autoIndex', false);
     await connectDB();

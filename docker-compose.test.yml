@@ -15,7 +15,7 @@ services:
     build:
       context: ./aiml
     environment:
-      - MONGODB_URI=mongodb://mongodb_test:27017/eco-intellect-test
+      - MONGODB_URI=mongodb://mongodb_test:27017/swachhanet-test
       - REDIS_URL=redis://redis_test:6379
     depends_on:
       - mongodb_test
@@ -26,7 +26,7 @@ services:
       context: ./backend
     environment:
       - NODE_ENV=test
-      - MONGODB_URI=mongodb://mongodb_test:27017/eco-intellect-test
+      - MONGODB_URI=mongodb://mongodb_test:27017/swachhanet-test
       - AIML_SERVICE_URL=http://aiml_test:8000
     depends_on:
       - mongodb_test

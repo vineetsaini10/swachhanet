@@ -46,7 +46,7 @@ export default function CitizenLayout({ children }) {
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-xl">🌿</div>
           <div>
-            <div className="text-white font-bold text-base leading-none">Eco-Intellect</div>
+            <div className="text-white font-bold text-base leading-none">SwachhaNet</div>
             <div className="text-green-300 text-xs mt-0.5">Citizen Portal</div>
           </div>
         </div>
@@ -139,7 +139,7 @@ export default function CitizenLayout({ children }) {
             </button>
             <div className="hidden lg:block">
               <h1 className="text-base font-semibold text-slate-800">
-                {NAV.find(n => router.pathname.startsWith(n.href))?.label || 'Eco-Intellect'}
+                {NAV.find(n => router.pathname.startsWith(n.href))?.label || 'SwachhaNet'}
               </h1>
             </div>
           </div>

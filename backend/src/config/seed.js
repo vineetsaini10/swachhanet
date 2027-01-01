@@ -18,7 +18,7 @@ async function seed() {
   if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
     throw new Error('Refusing to wipe a production database. Set ALLOW_DEMO_SEED=true if this is a demo.');
   }
-  const uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/eco-intellect';
+  const uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/swachhanet';
   await mongoose.connect(uri);
   logger.info('Connected to MongoDB');
 

@@ -1,6 +1,6 @@
 @echo off
 echo =======================================
-echo Starting Eco-Intellect AI Backend...
+echo Starting SwachhaNet AI Backend...
 echo =======================================
 
 cd /d "%~dp0aiml"

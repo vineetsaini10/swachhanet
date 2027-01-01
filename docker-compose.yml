@@ -4,7 +4,7 @@ services:
     ports:
       - "27017:27017"
     environment:
-      MONGO_INITDB_DATABASE: eco-intellect
+      MONGO_INITDB_DATABASE: swachhanet
     volumes:
       - mongodata:/data/db
     healthcheck:
@@ -26,7 +26,7 @@ services:
       - "5000:5000"
     environment:
       NODE_ENV: development
-      MONGODB_URI: mongodb://mongodb:27017/eco-intellect
+      MONGODB_URI: mongodb://mongodb:27017/swachhanet
       REDIS_URL: redis://redis:6379
       AIML_SERVICE_URL: http://aiml:8000
       JWT_SECRET: change_me_in_production

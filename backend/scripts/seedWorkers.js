@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const Worker = require('../src/models/Worker');
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/eco-intellect';
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/swachhanet';
 
 const DEMO_WORKERS = [
   {

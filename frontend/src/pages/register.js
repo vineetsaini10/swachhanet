@@ -36,7 +36,7 @@ export default function RegisterPage() {
     setLoading(true)
     try {
       await authAPI.verifyOTP(form.phone, form.otp)
-      toast.success('Phone verified! Welcome to Eco-Intellect 🌿')
+      toast.success('Phone verified! Welcome to SwachhaNet 🌿')
       router.push('/login')
     } catch (err) {
       toast.error(err.response?.data?.message || err.response?.data?.error || 'OTP verification failed')
@@ -50,8 +50,8 @@ export default function RegisterPage() {
         <div className="flex items-center gap-3 mb-10">
           <div className="w-12 h-12 rounded-2xl bg-green-500 flex items-center justify-center text-2xl shadow-lg">🌿</div>
           <div>
-            <div className="text-2xl font-bold">Eco-Intellect</div>
-            <div className="text-green-400 text-sm">Digital Brain for Waste Management</div>
+            <div className="text-2xl font-bold">SwachhaNet</div>
+            <div className="text-green-400 text-sm">AI Based Waste Management System</div>
           </div>
         </div>
         <h1 className="text-4xl font-bold leading-tight mb-4">
@@ -85,7 +85,7 @@ export default function RegisterPage() {
           {/* Mobile logo */}
           <div className="lg:hidden flex items-center gap-2 mb-6">
             <div className="w-9 h-9 rounded-xl bg-green-600 flex items-center justify-center text-xl">🌿</div>
-            <div className="font-bold text-slate-800">Eco-Intellect</div>
+            <div className="font-bold text-slate-800">SwachhaNet</div>
           </div>
 
           {/* Step indicator */}

@@ -36,7 +36,7 @@ export default function AuthorityLayout({ children, urgentCount = 0 }) {
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white text-xl">🌿</div>
           <div>
-            <div className="text-white font-bold text-base leading-none">Eco-Intellect</div>
+            <div className="text-white font-bold text-base leading-none">SwachhaNet</div>
             <div className="text-slate-400 text-xs mt-0.5">Authority Dashboard</div>
           </div>
         </div>

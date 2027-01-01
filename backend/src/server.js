@@ -68,7 +68,7 @@ app.use('/api', rateLimit({
 }));
 
 app.get('/health', (req, res) => {
-  const payload = { status: 'ok', service: 'eco-intellect-api', db: 'mongodb', timestamp: new Date().toISOString() };
+  const payload = { status: 'ok', service: 'swachhanet-api', db: 'mongodb', timestamp: new Date().toISOString() };
   res.json({ success: true, data: payload, message: 'Health check ok' });
 });
 
@@ -125,7 +125,7 @@ async function startServer() {
     await connectRedis();
     initSocket(server);
     server.listen(PORT, () => {
-      logger.info(`Eco-Intellect API & WebSocket server running on port ${PORT} [${process.env.NODE_ENV}] — MongoDB`);
+      logger.info(`SwachhaNet API & WebSocket server running on port ${PORT} [${process.env.NODE_ENV}] — MongoDB`);
     });
   } catch (err) {
     logger.error('Failed to start server:', err);

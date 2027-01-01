@@ -1,4 +1,4 @@
-# Eco-Intellect AI/ML Backend
+# SwachhaNet AI/ML Backend
 
 This is the fully modular, production-ready AI backend for the Waste Management System.
 
@@ -37,12 +37,12 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ### Running via Docker
 1. Build the image:
 ```bash
-docker build -t ecointellect-ai-backend .
+docker build -t swachhanet-ai-backend .
 ```
 
 2. Run the container:
 ```bash
-docker run -p 8000:8000 ecointellect-ai-backend
+docker run -p 8000:8000 swachhanet-ai-backend
 ```
 
 ## API Documentation

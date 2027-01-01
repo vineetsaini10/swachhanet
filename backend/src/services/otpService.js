@@ -25,7 +25,7 @@ class TwilioProvider {
     const params = new URLSearchParams({
       To: phone,
       From: this.fromNumber,
-      Body: `Your Eco-Intellect verification code is ${otp}. Valid for 10 minutes.`,
+      Body: `Your SwachhaNet verification code is ${otp}. Valid for 10 minutes.`,
     });
 
     const res = await axios.post(

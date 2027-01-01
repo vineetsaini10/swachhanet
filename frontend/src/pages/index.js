@@ -12,7 +12,7 @@ export default function Index() {
   }, [isAuthenticated, user])
   return (
     <div className="min-h-screen bg-green-50 flex items-center justify-center">
-      <div className="text-center"><div className="text-5xl mb-3">🌿</div><p className="text-slate-500">Loading Eco-Intellect...</p></div>
+      <div className="text-center"><div className="text-5xl mb-3">🌿</div><p className="text-slate-500">Loading SwachhaNet...</p></div>
     </div>
   )
 }

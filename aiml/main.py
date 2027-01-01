@@ -30,7 +30,7 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(
-    title="Eco-Intellect AI Backend",
+    title="SwachhaNet AI Backend",
     description="AI/ML Backend for Waste Management System",
     version="1.0.0",
     lifespan=lifespan
@@ -51,7 +51,7 @@ app.add_middleware(
 
 @app.get("/")
 async def root():
-    return {"message": "Welcome to Eco-Intellect AI Backend"}
+    return {"message": "Welcome to SwachhaNet AI Backend"}
 
 @app.get("/health")
 async def health_check():

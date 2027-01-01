@@ -1,4 +1,5 @@
 import '../styles/globals.css'
+import Head from 'next/head'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'react-hot-toast'
 import { useEffect } from 'react'
@@ -51,6 +52,9 @@ export default function App({ Component, pageProps }) {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <Head>
+        <title>SwachhaNet - AI Based Waste Management System</title>
+      </Head>
       {getLayout(<Component {...pageProps} />)}
       <Toaster
         position="top-right"

@@ -54,8 +54,8 @@ export default function LoginPage() {
         <div className="flex items-center gap-3 mb-8">
           <div className="w-12 h-12 rounded-2xl bg-green-500 flex items-center justify-center text-2xl shadow-lg">🌿</div>
           <div>
-            <div className="text-2xl font-bold">Eco-Intellect</div>
-            <div className="text-green-400 text-sm">Digital Brain for Waste Management</div>
+            <div className="text-2xl font-bold">SwachhaNet</div>
+            <div className="text-green-400 text-sm">AI Based Waste Management System</div>
           </div>
         </div>
         <h1 className="text-4xl font-bold leading-tight mb-4">
@@ -88,7 +88,7 @@ export default function LoginPage() {
           {/* Mobile logo */}
           <div className="lg:hidden flex items-center gap-2 mb-6">
             <div className="w-9 h-9 rounded-xl bg-green-600 flex items-center justify-center text-xl">🌿</div>
-            <div className="font-bold text-slate-800">Eco-Intellect</div>
+            <div className="font-bold text-slate-800">SwachhaNet</div>
           </div>
 
           {/* Portal Selector Tabs */}
@@ -180,7 +180,7 @@ export default function LoginPage() {
           </form>
 
           <p className="text-center text-sm text-slate-500 mt-6">
-            New to Eco-Intellect?{' '}
+            New to SwachhaNet?{' '}
             <Link href="/register" className="text-green-600 font-medium hover:underline">Create account</Link>
           </p>
         </div>

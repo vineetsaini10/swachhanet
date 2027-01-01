@@ -1,7 +1,7 @@
 {
-    "name": "eco-intellect-backend",
+    "name": "swachhanet-backend",
     "version": "1.0.0",
-    "description": "Eco-Intellect REST API — Waste Management System (MongoDB)",
+    "description": "SwachhaNet REST API — Waste Management System (MongoDB)",
     "main": "src/server.js",
     "scripts": {
         "dev": "node scripts/free-port.js 5000 && nodemon src/server.js",

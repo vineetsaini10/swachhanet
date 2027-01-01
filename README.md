@@ -1,10 +1,10 @@
-# Eco-Intellect: smart waste management
+# SwachhaNet - AI Based Waste Management System
 
 [![CI](https://github.com/vineetsaini10/swachhanet/actions/workflows/main.yml/badge.svg)](https://github.com/vineetsaini10/swachhanet/actions/workflows/main.yml)
 
 Citizens report waste with a photo and their location. The app names the type of waste, tells them how to dispose of it, and sends the report to the right city ward. Ward staff see reports on a map, send the nearest free worker, and track each report until it is resolved.
 
-Team project, built at the 36-hour Hackathon 4.0, SRMS CET Bareilly (April 2026), and improved since.
+Built by team **EcoIntellect** at the 36-hour Hackathon 4.0, SRMS CET Bareilly (April 2026), and improved since.
 
 ![Reporting waste, with disposal advice](docs/screenshots/report.png)
 
