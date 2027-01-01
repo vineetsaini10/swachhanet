@@ -6,7 +6,7 @@ const wardSchema = new Schema({
   city:     { type: String, required: true },
   state:    { type: String, required: true },
   boundary: {
-    type: { type: String, enum: ['Polygon'], default: 'Polygon' },
+    type: { type: String, enum: ['Polygon'] }, // no default: a ward without a boundary must leave this out
     coordinates: { type: [[[Number]]], default: undefined },
   },
 }, { timestamps: true });

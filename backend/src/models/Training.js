@@ -28,9 +28,9 @@ const FALLBACK_QUIZZES = {
     { question: 'What should you do before recycling a phone?', options: ['Nothing', 'Delete all personal data', 'Charge it', 'Paint it'], answerIndex: 1 }
   ],
   default: [
-    { question: 'What is the goal of SwachhaNet?', options: ['More waste', 'Clean & Green city', 'Selling waste', 'Ignoring litter'], answerIndex: 1 },
+    { question: 'What is the goal of Eco-Intellect?', options: ['More waste', 'Clean & Green city', 'Selling waste', 'Ignoring litter'], answerIndex: 1 },
     { question: 'Who is responsible for waste segregation?', options: ['Only the government', 'Every citizen', 'Only children', 'Nobody'], answerIndex: 1 },
-    { question: 'Where should you report a waste dumping site?', options: ['On Instagram', 'Via SwachhaNet App', 'To a friend', 'Ignore it'], answerIndex: 1 }
+    { question: 'Where should you report a waste dumping site?', options: ['On Instagram', 'Via Eco-Intellect App', 'To a friend', 'Ignore it'], answerIndex: 1 }
   ]
 };
 
@@ -80,7 +80,7 @@ trainingModuleSchema.statics.getFallbackQuizzes = function(category) {
   return FALLBACK_QUIZZES[category] || FALLBACK_QUIZZES.default;
 };
 
-trainingModuleSchema.pre('save', function(next) {
+trainingModuleSchema.pre('save', function() {
   // 1. Ensure content_type is set for microlearning if rich fields are present
   if (this.visualSteps?.length > 0) this.contentType = 'microlearning';
 
@@ -120,8 +120,6 @@ trainingModuleSchema.pre('save', function(next) {
       answerIndex: q.answerIndex
     };
   });
-
-  next();
 });
 
 

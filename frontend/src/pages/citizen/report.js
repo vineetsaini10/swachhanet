@@ -42,8 +42,9 @@ export default function ReportPage() {
       const result = response.data?.result || response.data?.data?.result || response.data
       if (result && (result.label || result.class || result.waste_type)) {
         const detectedLabel = result.label || result.class || result.waste_type
-        const confidence = result.confidence || 0.85
+        const confidence = result.confidence || 0
         const normalized = {
+          ...result, // keeps the disposal advice
           label: detectedLabel,
           confidence,
           reliable: result.reliable ?? true,
@@ -51,22 +52,10 @@ export default function ReportPage() {
         }
         setAiResult(normalized)
         toast.success(`🤖 AI detected: ${detectedLabel.toUpperCase()} waste (${Math.round(confidence * 100)}%)`)
-
-        // Auto-suggest issue type if not already selected
-        setForm(prev => {
-          if (!prev.issue_type) {
-            let suggestedType = 'illegal_dumping'
-            if (['plastic', 'dry'].includes(detectedLabel.toLowerCase())) suggestedType = 'full_dustbin'
-            if (['wet'].includes(detectedLabel.toLowerCase())) suggestedType = 'overflowing_bin'
-            if (['hazardous'].includes(detectedLabel.toLowerCase())) suggestedType = 'burning_waste'
-            return { ...prev, issue_type: suggestedType }
-          }
-          return prev
-        })
       }
     } catch (err) {
-      console.error('AI Classification failed:', err)
-      toast.error('AI analysis warning: Could not auto-detect category, please select issue type manually.')
+      // Classification is optional: the report can still be sent without it
+      toast.error(err.response?.status === 400 ? err.response.data.message : 'Could not identify the waste. You can still submit the report.')
     } finally { setClassifying(false) }
   }
 
@@ -237,12 +226,23 @@ export default function ReportPage() {
               </div>
             )}
             {aiResult && (
-              <div className="mt-3 flex items-center gap-3 p-3 bg-green-50 rounded-xl border border-green-100">
-                <span className="text-xl">🤖</span>
-                <div>
-                  <span className="text-sm font-semibold text-green-800">AI detected: {aiResult.label} waste</span>
-                  <span className="text-xs text-green-600 ml-2">({Math.round(aiResult.confidence * 100)}% confidence)</span>
+              <div className="mt-3 p-4 bg-green-50 rounded-xl border border-green-100">
+                <div className="text-sm font-semibold text-green-800 capitalize">
+                  {aiResult.label} waste
+                  <span className="text-xs font-normal text-green-700 ml-2 normal-case">{Math.round(aiResult.confidence * 100)}% confidence</span>
                 </div>
+                {aiResult.reliable === false && (
+                  <p className="text-xs text-amber-700 mt-1">Not sure about this one. A clearer, closer photo may help.</p>
+                )}
+                {aiResult.disposal && (
+                  <div className="mt-3 text-sm text-slate-700">
+                    <p className="font-medium">How to dispose of it: {aiResult.disposal.bin}</p>
+                    <ul className="list-disc pl-5 mt-1 space-y-0.5">
+                      {aiResult.disposal.steps.map(step => <li key={step}>{step}</li>)}
+                    </ul>
+                    <p className="text-xs text-slate-600 mt-2">{aiResult.disposal.avoid}</p>
+                  </div>
+                )}
               </div>
             )}
           </div>

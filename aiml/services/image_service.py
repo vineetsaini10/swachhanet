@@ -154,13 +154,11 @@ class ImageClassificationService:
             raise ValueError("Invalid image format.")
 
     def predict(self, image_bytes: bytes) -> dict:
-        if not self.is_ready:
-            loaded = self.load_model()
-            if not loaded:
-                raise RuntimeError("AI model weights unavailable or failed to load.")
-
+        """Runs inference on the provided image bytes."""
+        if not self.is_ready and not self.load_model():
+            raise RuntimeError("AI model weights unavailable or failed to load.")
+        input_tensor = self.process_image(image_bytes)  # ValueError here means a bad upload, not a server fault
         try:
-            input_tensor = self.process_image(image_bytes)
             with torch.no_grad():
                 outputs = self.model(input_tensor)
                 probabilities = torch.nn.functional.softmax(outputs[0], dim=0)

@@ -1,11 +1,11 @@
-# EcoIntellect AI/ML Backend
+# Eco-Intellect AI/ML Backend
 
 This is the fully modular, production-ready AI backend for the Waste Management System.
 
 ## Features
 - **Waste Image Classification**: Uses MobileNetV2 for classifying waste (wet, dry, plastic, hazardous).
 - **Geo-Spatial Hotspot Detection**: Uses DBSCAN clustering to find waste hot-spots from complaints.
-- **Predictive Analytics**: Uses Facebook Prophet for time-series forecasting of waste generation trends.
+- **Predictive Analytics**: Weighted average plus recent linear trend, for a simple forecast of report volume.
 
 ## Setup Instructions
 

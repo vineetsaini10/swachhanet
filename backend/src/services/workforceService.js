@@ -1,4 +1,5 @@
 const Worker = require('../models/Worker');
+const Complaint = require('../models/Complaint');
 
 /**
  * Calculates the Haversine distance between two points in km.
@@ -54,7 +55,52 @@ async function findBestWorker(complaint) {
   return candidates[0];
 }
 
+/**
+ * Assigns a worker to an open complaint and keeps both records in step.
+ * Returns null when no open complaint matches, which also stops two staff
+ * members from assigning the same closed complaint.
+ */
+async function assignWorker({ filter, workerId, assignedBy, notes }) {
+  const current = await Complaint.findOne({ ...filter, status: { $nin: ['resolved', 'rejected'] } }).select('_id').lean();
+  if (!current) return null;
+
+  await releaseWorkers(current._id); // reassignment frees the previous worker
+  const complaint = await Complaint.findOneAndUpdate(
+    { _id: current._id, status: { $nin: ['resolved', 'rejected'] } },
+    {
+      $set: { status: 'assigned' },
+      $push: { assignments: { workerId, assignedBy, notes: notes || undefined } },
+    },
+    { returnDocument: 'after' }
+  );
+  if (!complaint) return null;
+  await Worker.updateOne(
+    { _id: workerId },
+    { $set: { status: 'busy', lastActiveAt: new Date() }, $addToSet: { assignedTasks: complaint._id } }
+  );
+  return complaint;
+}
+
+/** Takes a finished (or reassigned) complaint off its workers and frees those with nothing left. */
+async function releaseWorkers(complaintId, { completed = false } = {}) {
+  const workers = await Worker.find({ assignedTasks: complaintId }).select('_id').lean();
+  if (!workers.length) return;
+  const ids = workers.map(w => w._id);
+  await Worker.updateMany(
+    { _id: { $in: ids } },
+    { $pull: { assignedTasks: complaintId }, ...(completed ? { $inc: { tasksCompleted: 1 } } : {}) }
+  );
+  await Worker.updateMany({ _id: { $in: ids }, status: 'busy', assignedTasks: { $size: 0 } }, { $set: { status: 'available' } });
+  await Complaint.updateOne(
+    { _id: complaintId },
+    { $set: { 'assignments.$[open].status': completed ? 'completed' : 'reassigned', ...(completed ? { 'assignments.$[open].completedAt': new Date() } : {}) } },
+    { arrayFilters: [{ 'open.status': { $in: ['assigned', 'accepted', 'in_progress'] } }] }
+  );
+}
+
 module.exports = {
+  assignWorker,
+  releaseWorkers,
   calculateDistance,
   findBestWorker,
 };

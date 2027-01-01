@@ -1,3 +1,4 @@
+const { Types } = require('mongoose');
 const Gamification = require('../models/Gamification');
 const logger       = require('../utils/logger');
 
@@ -11,7 +12,7 @@ const POINTS_MAP = {
 };
 
 const BADGES = [
-  { key: 'first_report',  label: 'First Report',    condition: g => g.reportsCount === 1 },
+  { key: 'first_report',  label: 'First Report',    condition: g => g.reportsCount >= 1 },
   { key: 'reporter_5',    label: 'Active Reporter',  condition: g => g.reportsCount >= 5 },
   { key: 'reporter_25',   label: 'Waste Warrior',    condition: g => g.reportsCount >= 25 },
   { key: 'beginner',      label: 'Beginner',         condition: g => g.quizzesPassed >= 1 },
@@ -33,6 +34,17 @@ function calculateLevel(points) {
   return Math.min(level, LEVEL_THRESHOLDS.length);
 }
 
+const IST_OFFSET_MS = 330 * 60000;
+const dayNumber = date => Math.floor((new Date(date).getTime() + IST_OFFSET_MS) / 86400000);
+
+/** Streak after activity now: same day keeps it, next day adds one, a gap restarts it. */
+function nextStreak(previous, now = new Date()) {
+  if (!previous?.lastActive || !previous.streakDays) return 1;
+  const gap = dayNumber(now) - dayNumber(previous.lastActive);
+  if (gap <= 0) return previous.streakDays;
+  return gap === 1 ? previous.streakDays + 1 : 1;
+}
+
 async function awardPoints(userId, action, customPoints = null) {
   try {
     const points = customPoints ?? POINTS_MAP[action] ?? 0;
@@ -42,10 +54,20 @@ async function awardPoints(userId, action, customPoints = null) {
     if (action === 'complaint_submitted') inc.reportsCount  = 1;
     if (action === 'quiz_passed')         inc.quizzesPassed = 1;
 
+    // Having a complaint resolved earns points, but it is not the citizen's own activity.
+    const set = {};
+    if (action === 'complaint_resolved') {
+      inc.resolvedCount = 1;
+    } else {
+      const previous = await Gamification.findOne({ userId }).select('lastActive streakDays').lean();
+      set.lastActive = new Date();
+      set.streakDays = nextStreak(previous);
+    }
+
     const g = await Gamification.findOneAndUpdate(
       { userId },
-      { $inc: inc, $set: { lastActive: new Date() } },
-      { new: true, upsert: true }
+      { $inc: inc, $set: set },
+      { returnDocument: 'after', upsert: true }
     );
 
     // Update level
@@ -71,41 +93,14 @@ async function awardPoints(userId, action, customPoints = null) {
 }
 
 async function getLeaderboard(wardId, limit = 20) {
-  // If wardId given, match users in that ward first via lookup
-  const pipeline = [
-    { $sort: { totalPoints: -1 } },
-    { $limit: limit },
-    { $lookup: { from: 'users', localField: 'userId', foreignField: '_id', as: 'user' } },
-    { $unwind: '$user' },
-  ];
-
-  if (wardId) {
-    const { Types } = require('mongoose');
-    pipeline.unshift({ $lookup: { from: 'users', localField: 'userId', foreignField: '_id', as: 'u' } });
-    pipeline.unshift({ $match: {} }); // will be replaced below
-    // Simpler: join then filter
-    const results = await Gamification.aggregate([
-      { $lookup: { from: 'users', localField: 'userId', foreignField: '_id', as: 'user' } },
-      { $unwind: '$user' },
-      { $match: { 'user.wardId': new Types.ObjectId(wardId) } },
-      { $sort: { totalPoints: -1 } },
-      { $limit: limit },
-      { $project: {
-        name:         '$user.name',
-        avatarUrl:    '$user.avatarUrl',
-        totalPoints:  1, level: 1, badges: 1,
-        reportsCount: 1, streakDays: 1,
-      }},
-    ]);
-    return results;
-  }
-
   return Gamification.aggregate([
     { $sort: { totalPoints: -1 } },
-    { $limit: limit },
     { $lookup: { from: 'users', localField: 'userId', foreignField: '_id', as: 'user' } },
     { $unwind: '$user' },
+    ...(wardId ? [{ $match: { 'user.wardId': new Types.ObjectId(String(wardId)) } }] : []),
+    { $limit: limit },
     { $project: {
+      userId:       1,
       name:         '$user.name',
       avatarUrl:    '$user.avatarUrl',
       totalPoints:  1, level: 1, badges: 1,
@@ -114,4 +109,4 @@ async function getLeaderboard(wardId, limit = 20) {
   ]);
 }
 
-module.exports = { awardPoints, getLeaderboard, POINTS_MAP, BADGES };
+module.exports = { awardPoints, nextStreak, calculateLevel, getLeaderboard, POINTS_MAP, BADGES };

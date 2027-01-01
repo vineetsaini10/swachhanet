@@ -230,7 +230,7 @@ async function submitQuiz(userId, payload) {
         completedAt: new Date(),
       },
     },
-    { new: true, upsert: true }
+    { returnDocument: 'after', upsert: true }
   );
 
   const previousPassed = await QuizAttempt.findOne({
@@ -257,7 +257,7 @@ async function submitQuiz(userId, payload) {
       passed,
       answers,
       review,
-      pointsAwarded: totalPoints,
+      pointsAwarded: pointsToAward,
       basePoints,
       bonusPoints,
       completedAt: attempt.completedAt,
@@ -368,29 +368,6 @@ async function getUserProgress(userId) {
   };
 }
 
-async function updateGamification(userId, payload = {}) {
-  const action = payload.action;
-  const { POINTS_MAP } = require('./gamificationService');
-
-  if (!action || !POINTS_MAP[action]) {
-    return { status: 400, error: 'Invalid or unsupported gamification action.' };
-  }
-
-  // Prevent users from granting themselves arbitrary points
-  const result = await awardPoints(userId, action);
-  const profile = await Gamification.findOne({ userId }).lean();
-
-  return {
-    status: 200,
-    data: {
-      awarded: result?.points || 0,
-      newBadges: result?.newBadges || [],
-      level: result?.level || profile?.level || 1,
-      gamification: profile || {},
-    },
-  };
-}
-
 module.exports = {
   getLearningModule,
   getQuizByModule,
@@ -398,5 +375,4 @@ module.exports = {
   getUserProgress,
   listLearningModules,
   submitQuiz,
-  updateGamification,
 };

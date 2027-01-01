@@ -40,6 +40,13 @@ class TestAIMLAPI(unittest.TestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertEqual(resp.json()['detail'], 'Empty image file.')
 
+    def test_predict_waste_rejects_corrupt_image(self):
+        resp = self.client.post(
+            '/api/v1/predict-waste',
+            files={'file': ('broken.png', b'not really a png', 'image/png')},
+        )
+        self.assertEqual(resp.status_code, 400)
+
     @patch('api.routes.image_service.predict')
     def test_predict_waste_success_shape(self, mock_predict):
         mock_predict.return_value = {

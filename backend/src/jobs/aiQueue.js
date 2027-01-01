@@ -75,7 +75,14 @@ aiQueue.on('failed', async (job, err) => {
 });
 
 async function queueAIClassification(data) {
-  return aiQueue.add('classify_waste', data);
+  // Without Redis, Bull waits forever. Give up so the citizen's report still goes through.
+  let timer;
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Redis did not answer')), 3000); });
+  try {
+    return await Promise.race([aiQueue.add('classify_waste', data), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 module.exports = { aiQueue, queueAIClassification };

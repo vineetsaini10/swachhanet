@@ -1,13 +1,12 @@
 {
-    "name": "swachhanet-frontend",
+    "name": "eco-intellect-frontend",
     "version": "1.0.0",
     "private": true,
     "scripts": {
         "dev": "next dev",
         "build": "next build",
         "start": "next start",
-        "lint": "next lint",
-        "smoke": "powershell -ExecutionPolicy Bypass -File ..\\scripts\\smoke-test.ps1",
+        "lint": "eslint .",
         "predev": "node scripts/reset-next-cache.js"
     },
     "dependencies": {
@@ -20,7 +19,7 @@
         "leaflet": "^1.9.4",
         "leaflet.heat": "^0.2.0",
         "lucide-react": "^0.294.0",
-        "next": "14.0.4",
+        "next": "^16.5.3",
         "react": "18.2.0",
         "react-chartjs-2": "^5.2.0",
         "react-dom": "18.2.0",
@@ -35,10 +34,13 @@
         "@types/react": "^18",
         "@types/react-dom": "^18",
         "autoprefixer": "^10.0.1",
-        "eslint": "^8",
-        "eslint-config-next": "14.0.4",
+        "eslint": "^9.39.5",
+        "eslint-config-next": "^16.5.3",
         "postcss": "^8",
         "tailwindcss": "^3.3.6",
         "typescript": "^5"
+    },
+    "engines": {
+        "node": ">=20.9"
     }
 }

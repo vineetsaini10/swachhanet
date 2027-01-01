@@ -35,6 +35,8 @@ async function connectDB() {
       socketTimeoutMS: 45000,
     });
   } catch (err) {
+    // The fallback has well-known demo passwords and loses its data on restart
+    if (process.env.NODE_ENV !== 'development') throw err;
     logger.warn(`Failed to connect to primary MongoDB (${err.message}). Starting in-memory fallback database...`);
     try {
       const { MongoMemoryServer } = require('mongodb-memory-server');

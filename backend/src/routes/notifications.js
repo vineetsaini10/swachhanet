@@ -1,18 +1,18 @@
 const router = require('express').Router();
 const { Notification } = require('../models/Notification');
 const { authenticate } = require('../middleware/auth');
+const { parsePaging } = require('../utils/wardScope');
 const { ok } = require('../utils/response');
 
 // GET /notifications
 router.get('/', authenticate, async (req, res, next) => {
   try {
-    const { page = 1, limit = 20 } = req.query;
-    const skip = (page - 1) * limit;
+    const { limit, skip } = parsePaging(req.query);
 
     const [notifications, unreadCount] = await Promise.all([
       Notification.find({ userId: req.user._id })
         .sort({ createdAt: -1 })
-        .skip(skip).limit(Number(limit)).lean(),
+        .skip(skip).limit(limit).lean(),
       Notification.countDocuments({ userId: req.user._id, isRead: false }),
     ]);
 

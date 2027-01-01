@@ -62,6 +62,7 @@ function buildApp() {
 
 function createQueryChain(result) {
   return {
+    select: jest.fn().mockReturnThis(),
     populate: jest.fn().mockReturnThis(),
     sort: jest.fn().mockReturnThis(),
     skip: jest.fn().mockReturnThis(),

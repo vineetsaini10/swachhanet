@@ -1,50 +1,46 @@
-import { io } from 'socket.io-client';
-import Cookies from 'js-cookie';
+import { io } from 'socket.io-client'
+import Cookies from 'js-cookie'
 
-let socket = null;
+const SOCKET_URL = process.env.NEXT_PUBLIC_SOCKET_URL
+  || process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/v1\/?$/, '')
+  || 'http://localhost:5000'
 
-export function getSocket() {
-  if (typeof window === 'undefined') return null;
-
-  if (!socket || socket.disconnected) {
-    const socketUrl = process.env.NEXT_PUBLIC_SOCKET_URL || process.env.NEXT_PUBLIC_API_URL?.replace(/\/api\/v1\/?$/, '') || 'http://localhost:5000';
-    const token = Cookies.get('accessToken');
-
-    socket = io(socketUrl, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000,
-      timeout: 10000,
-    });
-
-    socket.on('connect', () => {
-      console.log('[Real-time] Connected to SwachhaNet WebSocket server:', socket.id);
-    });
-
-    socket.on('disconnect', (reason) => {
-      console.log('[Real-time] Disconnected:', reason);
-    });
-
-    socket.on('connect_error', (err) => {
-      console.warn('[Real-time] Connection warning:', err.message);
-    });
-  }
-
-  return socket;
+// First part of each query key to refetch, by event family
+const COMPLAINT_KEYS = ['auth-complaints', 'my-complaints', 'complaint', 'authority-dashboard', 'urgent-complaints']
+const WORKER_KEYS = ['all-workers-v2', 'workers', 'workers-dashboard']
+const REFRESH = {
+  'complaint.created': COMPLAINT_KEYS,
+  'complaint.updated': COMPLAINT_KEYS,
+  'complaint.status_changed': [...COMPLAINT_KEYS, ...WORKER_KEYS],
+  'complaint.assigned': [...COMPLAINT_KEYS, ...WORKER_KEYS],
+  'worker.status_changed': WORKER_KEYS,
+  'worker.location_updated': WORKER_KEYS,
+  'notification.created': ['notifications', 'notif-count', 'dashboard-notifications'],
 }
 
-export function subscribeToWard(wardId) {
-  const s = getSocket();
-  if (s && wardId) {
-    s.emit('join:ward', wardId);
-  }
-}
+/** Opens the live connection for the signed-in user. Returns a function that closes it. */
+export function connectRealtime(queryClient) {
+  const socket = io(SOCKET_URL, {
+    // A function, so every reconnect sends the current token and not the first one
+    auth: cb => cb({ token: Cookies.get('accessToken') }),
+    transports: ['websocket', 'polling'],
+  })
+  let retry
 
-export function disconnectSocket() {
-  if (socket) {
-    socket.disconnect();
-    socket = null;
+  Object.entries(REFRESH).forEach(([event, keys]) => {
+    socket.on(event, () => keys.forEach(key => queryClient.invalidateQueries({ queryKey: [key] })))
+  })
+  // The server refused the token (it has probably expired). socket.io does not retry
+  // this by itself; the next API call refreshes the cookie, so try again a little later.
+  socket.on('connect_error', () => {
+    if (!socket.active) {
+      clearTimeout(retry)
+      retry = setTimeout(() => socket.connect(), 15_000)
+    }
+  })
+
+  return () => {
+    clearTimeout(retry)
+    socket.disconnect()
   }
 }

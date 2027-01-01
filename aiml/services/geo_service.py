@@ -1,12 +1,11 @@
 import numpy as np
-import pandas as pd
 from sklearn.cluster import DBSCAN
-import pickle
-import os
 from utils.config_loader import load_config
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+EARTH_RADIUS_M = 6_371_000
 
 try:
     config = load_config()
@@ -17,9 +16,8 @@ except Exception as e:
 class GeoHotspotService:
     def __init__(self):
         hotspot_config = config.get('hotspot', {})
-        self.eps = hotspot_config.get('eps', 0.005) # approx 500m in lat/long depending on region
+        self.radius_m = float(hotspot_config.get('radius_m', 500))
         self.min_samples = hotspot_config.get('min_samples', 5)
-        self.metric = hotspot_config.get('metric', 'haversine')
         
     def _convert_to_radians(self, coordinates):
         """Converts lat/long to radians for haversine metric."""
@@ -31,32 +29,24 @@ class GeoHotspotService:
         """
         if not coordinates_list:
             logger.warning("Empty coordinates list provided for hotspot detection.")
-            return {"clusters": [], "noise": []}
+            return {"clusters": [], "total_clusters": 0, "noise_points": [], "total_noise": 0}
             
         try:
             # Extract coordinates into numpy array
             coords_array = np.array([[point['lat'], point['long']] for point in coordinates_list])
             
-            # For haversine metric, sklearn expects coordinates in radians [lat, lon]
-            # and eps in radians (distance in km / Earth's radius 6371.0 km).
-            if self.metric == 'haversine':
-                # Convert eps from degrees (~111km per deg) to radians
-                eps_km = self.eps * 111.0 if self.eps < 0.1 else self.eps
-                eps_rad = eps_km / 6371.0
-                coords_input = self._convert_to_radians(coords_array)
-                metric_to_use = 'haversine'
-                effective_eps = eps_rad
-            else:
-                coords_input = coords_array
-                metric_to_use = 'euclidean'
-                effective_eps = self.eps
-
-            clustering = DBSCAN(
-                eps=effective_eps, 
-                min_samples=self.min_samples, 
-                metric=metric_to_use
-            ).fit(coords_input)
+            # Use Haversine distance correctly with radians
+            coords_rad = self._convert_to_radians(coords_array)
             
+            # The haversine metric measures angles, so the radius must be converted
+            # from metres to radians. Passing 0.005 here would mean about 32 km.
+            clustering = DBSCAN(
+                eps=self.radius_m / EARTH_RADIUS_M,
+                min_samples=self.min_samples,
+                metric='haversine',
+                algorithm='ball_tree',
+            ).fit(coords_rad)
+
             labels = clustering.labels_
             
             clusters = {}
@@ -82,7 +72,7 @@ class GeoHotspotService:
             for cluster_id, data in clusters.items():
                 pts = np.array([[p['lat'], p['long']] for p in data['points']])
                 center = np.mean(pts, axis=0)
-                data['center'] = {"lat": round(center[0], 6), "long": round(center[1], 6)}
+                data['center'] = {"lat": round(float(center[0]), 6), "long": round(float(center[1]), 6)}
                 
             logger.info(f"Hotspot detection complete. Found {len(clusters)} clusters and {len(noise)} noise points.")
             

@@ -29,14 +29,14 @@ export default function AuthorityLayout({ children, urgentCount = 0 }) {
     router.push('/login')
   }
 
-  const Sidebar = () => (
+  const sidebar = (
     <aside className="flex flex-col h-full w-[260px] bg-slate-900 relative z-50">
       {/* Brand */}
       <div className="px-5 py-5 border-b border-slate-700/60">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white text-xl">🌿</div>
           <div>
-            <div className="text-white font-bold text-base leading-none">SwachhaNet</div>
+            <div className="text-white font-bold text-base leading-none">Eco-Intellect</div>
             <div className="text-slate-400 text-xs mt-0.5">Authority Dashboard</div>
           </div>
         </div>
@@ -102,14 +102,14 @@ export default function AuthorityLayout({ children, urgentCount = 0 }) {
     <div className="flex h-screen overflow-hidden bg-slate-50">
       {/* Desktop sidebar */}
       <div className="hidden lg:flex flex-shrink-0 relative z-[60]">
-        <Sidebar />
+        {sidebar}
       </div>
 
       {/* Mobile sidebar */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/60" onClick={() => setSidebarOpen(false)} />
-          <div className="absolute left-0 top-0 bottom-0 z-50"><Sidebar /></div>
+          <div className="absolute left-0 top-0 bottom-0 z-50">{sidebar}</div>
         </div>
       )}
 

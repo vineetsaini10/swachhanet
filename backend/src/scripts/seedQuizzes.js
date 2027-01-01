@@ -4,7 +4,7 @@ const { TrainingModule } = require('../models/Training');
 
 async function seedQuizzes() {
   try {
-    const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/Swachhanet-SRMS';
+    const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/eco-intellect';
     await mongoose.connect(mongoUri);
     console.log('Connected to MongoDB');
 

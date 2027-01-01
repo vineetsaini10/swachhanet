@@ -9,11 +9,16 @@ const Complaint    = require('../models/Complaint');
 const Gamification = require('../models/Gamification');
 const Hotspot      = require('../models/Hotspot');
 const { TrainingModule, QuizAttempt, ModuleProgress } = require('../models/Training');
+const Quiz         = require('../models/Quiz');
 const { Notification }   = require('../models/Notification');
 const logger       = require('../utils/logger');
 
 async function seed() {
-  const uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/swachhanet';
+  // This script wipes every collection, so it must be asked for twice in production.
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+    throw new Error('Refusing to wipe a production database. Set ALLOW_DEMO_SEED=true if this is a demo.');
+  }
+  const uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/eco-intellect';
   await mongoose.connect(uri);
   logger.info('Connected to MongoDB');
 
@@ -23,7 +28,7 @@ async function seed() {
     Complaint.deleteMany({}), Gamification.deleteMany({}),
     Hotspot.deleteMany({}), TrainingModule.deleteMany({}),
     QuizAttempt.deleteMany({}), ModuleProgress.deleteMany({}),
-    Notification.deleteMany({}),
+    Notification.deleteMany({}), Quiz.deleteMany({}),
   ]);
   logger.info('Cleared existing data');
 
@@ -67,7 +72,7 @@ async function seed() {
   });
 
   const authority = await User.create({
-    name: 'Sneha Gupta', phone: '+919876543211', email: 'sneha@pmc.gov.in',
+    name: 'Sneha Gupta', phone: '+919876543211', email: 'sneha@example.com',
     passwordHash: authorityHash, role: 'authority', wardId: ward._id, isVerified: true,
   });
 
@@ -87,39 +92,58 @@ async function seed() {
   logger.info('Workers seeded');
 
   // ── Complaints ────────────────────────────────────────────────────────────
-  const complaintDefs = [
-    { issueType: 'full_dustbin',    lat: 18.5204, lng: 73.8567, priority: 2, status: 'pending',     userId: citizen._id  },
-    { issueType: 'illegal_dumping', lat: 18.5210, lng: 73.8580, priority: 3, status: 'in_progress', userId: citizen._id  },
-    { issueType: 'burning_waste',   lat: 18.5198, lng: 73.8555, priority: 3, status: 'pending',     userId: citizen2._id },
-    { issueType: 'missed_collection', lat: 18.5220, lng: 73.8600, priority: 1, status: 'resolved',  userId: citizen._id, resolvedAt: new Date() },
-    { issueType: 'overflowing_bin', lat: 18.5190, lng: 73.8540, priority: 2, status: 'assigned',   userId: citizen2._id },
-    { issueType: 'illegal_dumping', lat: 18.5215, lng: 73.8572, priority: 3, status: 'pending',    userId: citizen._id  },
+  // Two dense areas about 800 m apart (so hotspot detection finds two clusters)
+  // plus scattered reports, spread over the last week. Fixed values, so every
+  // seed gives the same demo.
+  const HOUR = 3600 * 1000;
+  const areas = [
+    { address: 'Laxmi Road, Pune, Maharashtra',  lat: 18.5210, lng: 73.8575, count: 11, types: ['illegal_dumping', 'burning_waste', 'overflowing_bin'] },
+    { address: 'Tilak Road, Pune, Maharashtra',  lat: 18.5160, lng: 73.8512, count: 7,  types: ['full_dustbin', 'missed_collection', 'overflowing_bin'] },
+  ];
+  const scattered = [
+    [18.5250, 73.8500], [18.5152, 73.8648], [18.5246, 73.8649], [18.5201, 73.8489], [18.5255, 73.8570], [18.5150, 73.8580],
+  ];
+  const PRIORITY = { burning_waste: 3, illegal_dumping: 3, full_dustbin: 2, overflowing_bin: 2, missed_collection: 1 };
+  const WASTE = { burning_waste: 'plastic', illegal_dumping: 'dry', full_dustbin: 'wet', overflowing_bin: 'plastic', missed_collection: 'wet' };
+  const STATUSES = ['pending', 'in_progress', 'pending', 'assigned', 'pending', 'resolved'];
+
+  const places = [
+    ...areas.flatMap(a => Array.from({ length: a.count }, (_, i) => ({
+      address: a.address,
+      // small spiral around the centre, within about 150 m
+      lat: a.lat + Math.sin(i * 2.4) * 0.00012 * i,
+      lng: a.lng + Math.cos(i * 2.4) * 0.00012 * i,
+      issueType: a.types[i % a.types.length],
+    }))),
+    ...scattered.map(([lat, lng], i) => ({
+      address: 'Shivajinagar, Pune, Maharashtra', lat, lng,
+      issueType: ['missed_collection', 'full_dustbin', 'illegal_dumping'][i % 3],
+    })),
   ];
 
-  const complaints = await Complaint.insertMany(
-    complaintDefs.map(c => ({
-      userId:    c.userId,
+  const now = Date.now();
+  await Complaint.insertMany(places.map((p, i) => {
+    const createdAt = new Date(now - (i * 6 + 2) * HOUR);
+    const status = STATUSES[i % STATUSES.length];
+    return {
+      userId:    i % 3 === 0 ? citizen2._id : citizen._id,
       wardId:    ward._id,
-      issueType: c.issueType,
-      status:    c.status,
-      priority:  c.priority,
-      location:  { type: 'Point', coordinates: [c.lng, c.lat] },
-      address:   'Laxmi Road, Pune, Maharashtra',
-      description: 'Reported by citizen via SwachhaNet app',
-      resolvedAt: c.resolvedAt,
-      aiResult: {
-        wasteType:    ['wet','dry','plastic','hazardous','mixed'][Math.floor(Math.random()*5)],
-        confidence:   +(0.65 + Math.random() * 0.30).toFixed(3),
-        modelVersion: 'v1.0',
-        processedAt:  new Date(),
-      },
-    }))
-  );
+      issueType: p.issueType,
+      status,
+      priority:  PRIORITY[p.issueType],
+      location:  { type: 'Point', coordinates: [p.lng, p.lat] },
+      address:   p.address,
+      description: 'Sample report created by the demo seed.',
+      createdAt,
+      resolvedAt: status === 'resolved' ? new Date(Math.min(now, createdAt.getTime() + 20 * HOUR)) : undefined,
+      aiResult: { wasteType: WASTE[p.issueType], confidence: 0.9, modelVersion: 'demo-seed', processedAt: createdAt },
+    };
+  }));
   logger.info('Complaints seeded');
 
   // ── Gamification ──────────────────────────────────────────────────────────
   await Gamification.create({
-    userId: citizen._id, totalPoints: 640, level: 3,
+    userId: citizen._id, totalPoints: 640, level: 4,
     badges: ['first_report', 'eco_learner', 'streak_7'],
     reportsCount: 3, quizzesPassed: 2, streakDays: 7,
   });
@@ -129,12 +153,7 @@ async function seed() {
   });
   logger.info('Gamification seeded');
 
-  // ── Hotspots ──────────────────────────────────────────────────────────────
-  await Hotspot.insertMany([
-    { wardId: ward._id, centroid: { type: 'Point', coordinates: [73.8575, 18.5207] }, complaintCount: 4, severityScore: 2.8, dominantType: 'illegal_dumping', periodDays: 7 },
-    { wardId: ward._id, centroid: { type: 'Point', coordinates: [73.8545, 18.5195] }, complaintCount: 2, severityScore: 1.5, dominantType: 'full_dustbin',    periodDays: 7 },
-  ]);
-  logger.info('Hotspots seeded');
+  // Hotspots are not seeded: the app detects them from the complaints above.
 
   // ── Training Modules ──────────────────────────────────────────────────────
   await TrainingModule.insertMany([

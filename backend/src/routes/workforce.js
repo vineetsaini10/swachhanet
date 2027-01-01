@@ -2,11 +2,20 @@ const router = require('express').Router();
 const Worker = require('../models/Worker');
 const Complaint = require('../models/Complaint');
 const { authenticate, authorize } = require('../middleware/auth');
-const { findBestWorker } = require('../services/workforceService');
+const { assignWorker, findBestWorker } = require('../services/workforceService');
+const { notifyCitizen } = require('../services/notificationService');
 const { ok, fail } = require('../utils/response');
 const logger = require('../utils/logger');
 const { resolveWardScope } = require('../utils/wardScope');
 const { emitRealtimeEvent } = require('../services/socketService');
+
+// Workers may only touch their own record, authority users only their ward's.
+function workerFilter(req) {
+  const filter = { _id: req.params.id };
+  if (req.user.role === 'worker') filter.userId = req.user._id;
+  if (req.user.role === 'authority' && req.user.wardId) filter.wardId = req.user.wardId;
+  return filter;
+}
 
 // POST /workforce - Add a new worker
 router.post('/', authenticate, authorize('authority', 'admin'), async (req, res, next) => {
@@ -15,7 +24,7 @@ router.post('/', authenticate, authorize('authority', 'admin'), async (req, res,
     
     if (!name || !role) return fail(res, 400, 'Name and role are required');
 
-    const scope = resolveWardScope(req, wardId);
+    const scope = resolveWardScope(req.user, wardId);
     if (scope.error) return fail(res, scope.error.status, scope.error.message);
 
     const worker = await Worker.create({
@@ -24,7 +33,7 @@ router.post('/', authenticate, authorize('authority', 'admin'), async (req, res,
       employeeId,
       zone,
       role,
-      wardId: scope.wardId || wardId,
+      wardId: req.user.role === 'admin' ? (wardId || req.user.wardId) : req.user.wardId,
       currentLocation: {
         type: 'Point',
         coordinates: [parseFloat(lng) || 0, parseFloat(lat) || 0]
@@ -41,12 +50,11 @@ router.get('/', authenticate, authorize('authority', 'admin'), async (req, res, 
   try {
     const { role, status, ward_id } = req.query;
     const filter = {};
-    const scope = resolveWardScope(req, ward_id);
-    if (scope.error) return fail(res, scope.error.status, scope.error.message);
-
-    if (scope.wardId) filter.wardId = scope.wardId;
     if (role) filter.role = role;
     if (status) filter.status = status;
+    const scope = resolveWardScope(req.user, ward_id);
+    if (scope.error) return fail(res, scope.error.status, scope.error.message);
+    if (scope.wardId) filter.wardId = scope.wardId;
 
     const workers = await Worker.find(filter)
       .populate('wardId', 'name')
@@ -70,7 +78,7 @@ router.patch('/assign', authenticate, authorize('authority', 'admin'), async (re
 
     if (req.user.role === 'authority') {
       if (!req.user.wardId) return fail(res, 403, 'Authority account is not assigned to a ward.');
-      if (complaint.wardId && String(complaint.wardId) !== String(req.user.wardId)) {
+      if (String(complaint.wardId) !== String(req.user.wardId)) {
         return fail(res, 403, 'Authority users can only access their assigned ward');
       }
     }
@@ -81,24 +89,19 @@ router.patch('/assign', authenticate, authorize('authority', 'admin'), async (re
       return fail(res, 404, 'No available workers found nearby');
     }
 
-    // Perform assignment
-    await Promise.all([
-      Complaint.findByIdAndUpdate(complaint_id, {
-        status: 'assigned',
-        $push: {
-          assignments: {
-            workerId: bestWorker._id,
-            assignedBy: req.user._id,
-            notes: 'Auto-assigned by Workforce Smart Logic'
-          }
-        }
-      }),
-      Worker.findByIdAndUpdate(bestWorker._id, {
-        status: 'busy',
-        $push: { assignedTasks: complaint_id },
-        lastActiveAt: new Date()
-      })
-    ]);
+    const assigned = await assignWorker({
+      filter: { _id: complaint._id, status: 'pending' },
+      workerId: bestWorker._id,
+      assignedBy: req.user._id,
+      notes: 'Auto-assigned to the nearest available worker',
+    });
+    if (!assigned) return fail(res, 409, 'Complaint was just assigned by someone else');
+    await notifyCitizen(
+      complaint.userId,
+      'Complaint assigned',
+      'Your complaint has been assigned to a field worker.',
+      { complaintId: complaint._id, workerId: bestWorker._id }
+    );
 
     logger.info(`Complaint ${complaint_id} smart-assigned to worker ${bestWorker.name} (Dist: ${bestWorker.distance.toFixed(2)}km)`);
     
@@ -110,15 +113,15 @@ router.patch('/assign', authenticate, authorize('authority', 'admin'), async (re
 });
 
 // PATCH /workforce/:id/location - Update worker location dynamically
-router.patch('/:id/location', authenticate, async (req, res, next) => {
+router.patch('/:id/location', authenticate, authorize('authority', 'admin', 'worker'), async (req, res, next) => {
   try {
     const { lat, lng } = req.body;
     if (lat === undefined || lng === undefined) return fail(res, 400, 'lat and lng required');
 
-    const worker = await Worker.findByIdAndUpdate(req.params.id, {
+    const worker = await Worker.findOneAndUpdate(workerFilter(req), {
       currentLocation: { type: 'Point', coordinates: [parseFloat(lng), parseFloat(lat)] },
       lastActiveAt: new Date()
-    }, { new: true });
+    }, { returnDocument: 'after' });
 
     if (!worker) return fail(res, 404, 'Worker not found');
 

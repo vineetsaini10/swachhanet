@@ -203,9 +203,9 @@ export default function HotspotsPage() {
                     <th>Location</th>
                     <th>Trend</th>
                     <th>Severity</th>
-                    <th>Complaints (Next 7d)</th>
+                    <th>Complaints</th>
                     <th>Peak Time</th>
-                    <th>AI Recommendation</th>
+                    <th>Recommendation</th>
                     <th>Score</th>
                     <th>Map</th>
                   </tr>
@@ -221,6 +221,7 @@ export default function HotspotsPage() {
 
                     return (
                       <tr key={hotspot.id || index}>
+                        <td className="text-slate-400 text-xs">{index + 1}</td>
                         <td className="text-slate-400 font-mono text-[10px]">
                           {Number.isFinite(lat) ? lat.toFixed(4) : '-'}, {Number.isFinite(lng) ? lng.toFixed(4) : '-'}
                         </td>
@@ -239,13 +240,13 @@ export default function HotspotsPage() {
                         <td>
                            <div className="flex flex-col">
                              <span className="text-sm font-bold text-slate-800">{complaintCount} current</span>
-                             <span className="text-[10px] text-blue-500 font-medium">~{hotspot.predicted_count || 0} predicted</span>
+                             <span className="text-[10px] text-blue-500 font-medium">~{hotspot.predicted_count || 0} expected next</span>
                            </div>
                         </td>
                         <td className="text-[11px] text-slate-600 font-medium">{hotspot.peak_time || 'General'}</td>
                         <td>
                           <div className="max-w-[200px] text-[11px] leading-tight text-slate-600 bg-slate-50 border border-slate-100 p-1.5 rounded">
-                            <span className="text-indigo-600 font-bold block mb-0.5">🤖 AI Recommend:</span>
+                            <span className="text-indigo-600 font-bold block mb-0.5">Suggested action:</span>
                             {hotspot.recommended_action}
                           </div>
                         </td>

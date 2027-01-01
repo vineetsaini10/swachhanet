@@ -28,7 +28,7 @@ for /f "tokens=5" %%a in ('netstat -ano ^| findstr /R /C:":27017 .*LISTENING"') 
 echo [INFO] Starting MongoDB...
 echo [INFO] DB Path: %DBPATH%
 echo [INFO] Log Path: %LOGPATH%
-start "SwachhaNet-Local-MongoDB" "%MONGOD_EXE%" --dbpath "%DBPATH%" --bind_ip 127.0.0.1 --port 27017 --logpath "%LOGPATH%" --logappend
+start "Eco-Intellect-Local-MongoDB" "%MONGOD_EXE%" --dbpath "%DBPATH%" --bind_ip 127.0.0.1 --port 27017 --logpath "%LOGPATH%" --logappend
 
 ping 127.0.0.1 -n 4 >nul
 

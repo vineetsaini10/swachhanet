@@ -4,43 +4,47 @@ import Link from 'next/link'
 import toast from 'react-hot-toast'
 import useAuthStore from '../context/authStore'
 
+// Accounts created by `npm run seed`. Shown only when NEXT_PUBLIC_DEMO_MODE=true.
+const DEMO_ACCOUNTS = {
+  citizen: { phone: '+919876543210', password: 'citizen123' },
+  authority: { phone: '+919876543211', password: 'authority123' },
+}
+const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true'
+
 export default function LoginPage() {
   const router  = useRouter()
   const login   = useAuthStore(s => s.login)
-  const [portal, setPortal]   = useState('authority') // Default to authority or citizen, tab selection
-  const [form, setForm]       = useState({ phone: '+919876543211', password: 'authority123' })
+  const [portal, setPortal]   = useState('citizen')
+  const [form, setForm]       = useState(DEMO_MODE ? DEMO_ACCOUNTS.citizen : { phone: '', password: '' })
   const [loading, setLoading] = useState(false)
 
   const handlePortalSwitch = (selectedPortal) => {
     setPortal(selectedPortal)
-    if (selectedPortal === 'authority') {
-      setForm({ phone: '+919876543211', password: 'authority123' })
-    } else {
-      setForm({ phone: '+919876543210', password: 'citizen123' })
-    }
+    if (DEMO_MODE) setForm({ phone: DEMO_ACCOUNTS[selectedPortal].phone, password: DEMO_ACCOUNTS[selectedPortal].password })
   }
 
-  const handleSubmit = async (e, customPhone, customPass) => {
-    if (e) e.preventDefault()
+  const signIn = async (phone, password) => {
     setLoading(true)
-    const phoneToUse = customPhone || form.phone
-    const passToUse  = customPass  || form.password
-
     try {
-      const { role } = await login(phoneToUse, passToUse)
-      toast.success(`Welcome back! Logged in as ${role === 'authority' || role === 'admin' ? 'ULB Authority' : 'Citizen'}`)
+      const { role } = await login(phone, password)
+      toast.success('Welcome back!')
       router.push(role === 'authority' || role === 'admin' ? '/authority/dashboard' : '/citizen/dashboard')
     } catch (err) {
       const msg = err.response?.data?.message || err.response?.data?.error || 'Invalid credentials'
       if (err.response?.data?.code === 'UNVERIFIED') {
         toast.error('Phone not verified')
-        router.push(`/verify-otp?phone=${phoneToUse}`)
+        router.push(`/verify-otp?phone=${encodeURIComponent(phone)}`)
       } else {
         toast.error(msg)
       }
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    signIn(form.phone, form.password)
   }
 
   return (
@@ -50,7 +54,7 @@ export default function LoginPage() {
         <div className="flex items-center gap-3 mb-8">
           <div className="w-12 h-12 rounded-2xl bg-green-500 flex items-center justify-center text-2xl shadow-lg">🌿</div>
           <div>
-            <div className="text-2xl font-bold">SwachhaNet</div>
+            <div className="text-2xl font-bold">Eco-Intellect</div>
             <div className="text-green-400 text-sm">Digital Brain for Waste Management</div>
           </div>
         </div>
@@ -84,7 +88,7 @@ export default function LoginPage() {
           {/* Mobile logo */}
           <div className="lg:hidden flex items-center gap-2 mb-6">
             <div className="w-9 h-9 rounded-xl bg-green-600 flex items-center justify-center text-xl">🌿</div>
-            <div className="font-bold text-slate-800">SwachhaNet</div>
+            <div className="font-bold text-slate-800">Eco-Intellect</div>
           </div>
 
           {/* Portal Selector Tabs */}
@@ -123,38 +127,40 @@ export default function LoginPage() {
           </p>
 
           {/* Quick Demo Login Buttons */}
-          <div className="mb-6 p-3 bg-slate-50 rounded-xl border border-slate-200">
-            <div className="text-xs font-bold text-slate-600 mb-2 uppercase tracking-wider flex items-center gap-1">
-              <span>⚡</span> 1-Click Demo Login:
+          {DEMO_MODE && (
+            <div className="mb-6 p-3 bg-slate-50 rounded-xl border border-slate-200">
+              <div className="text-xs font-bold text-slate-600 mb-2 uppercase tracking-wider flex items-center gap-1">
+                <span>⚡</span> 1-Click Demo Login:
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handlePortalSwitch('authority')
+                    signIn(DEMO_ACCOUNTS.authority.phone, DEMO_ACCOUNTS.authority.password)
+                  }}
+                  className="py-2 px-3 bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-800 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all"
+                >
+                  🏛️ Authority Demo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handlePortalSwitch('citizen')
+                    signIn(DEMO_ACCOUNTS.citizen.phone, DEMO_ACCOUNTS.citizen.password)
+                  }}
+                  className="py-2 px-3 bg-green-50 border border-green-200 hover:bg-green-100 text-green-800 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all"
+                >
+                  👤 Citizen Demo
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  handlePortalSwitch('authority')
-                  handleSubmit(null, '+919876543211', 'authority123')
-                }}
-                className="py-2 px-3 bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-800 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all"
-              >
-                🏛️ Authority Demo
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handlePortalSwitch('citizen')
-                  handleSubmit(null, '+919876543210', 'citizen123')
-                }}
-                className="py-2 px-3 bg-green-50 border border-green-200 hover:bg-green-100 text-green-800 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all"
-              >
-                👤 Citizen Demo
-              </button>
-            </div>
-          </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="label">Mobile Number</label>
-              <input type="tel" placeholder="+919876543211" className="input"
+              <input type="tel" placeholder="+919876543210" className="input"
                 value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} required />
             </div>
             <div>
@@ -174,7 +180,7 @@ export default function LoginPage() {
           </form>
 
           <p className="text-center text-sm text-slate-500 mt-6">
-            New to SwachhaNet?{' '}
+            New to Eco-Intellect?{' '}
             <Link href="/register" className="text-green-600 font-medium hover:underline">Create account</Link>
           </p>
         </div>

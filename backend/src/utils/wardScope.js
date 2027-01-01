@@ -1,38 +1,40 @@
 const mongoose = require('mongoose');
 
 /**
- * Resolves ward scope based on user role and optional requested ward ID.
- * Rules:
- * - Authority: MUST have a valid wardId. If missing -> 403 Forbidden.
- *   If requested ward ID is given and doesn't match authority's wardId -> 403 Forbidden.
- *   Otherwise returns { wardId: ownWardId }.
- * - Admin: Can access requested ward ID if valid, or unrestricted system-wide if unsupplied.
- *   Returns { wardId: requestedWardId || undefined }.
- * - Others: Returns 403 Forbidden.
+ * Decides which ward a request may read. One copy, used by every route, so the
+ * access rule cannot drift between files.
+ *  - authority: locked to their own ward, refused until one is assigned
+ *  - admin: any ward, or all
+ *  - anyone else: their own ward only
  */
-function resolveWardScope(req, requestedWardId) {
+function resolveWardScope(user, requestedWardId) {
   if (requestedWardId && !mongoose.isValidObjectId(requestedWardId)) {
     return { error: { status: 400, message: 'Invalid ward_id' } };
   }
+  if (user.role === 'admin') return { wardId: requestedWardId || undefined };
 
-  const role = req.user?.role;
-  const ownWardId = req.user?.wardId ? String(req.user.wardId) : null;
-
-  if (role === 'authority') {
-    if (!ownWardId) {
-      return { error: { status: 403, message: 'Authority account is not assigned to a ward.' } };
-    }
-    if (requestedWardId && String(requestedWardId) !== ownWardId) {
-      return { error: { status: 403, message: 'Authority users can only access their assigned ward' } };
-    }
-    return { wardId: ownWardId };
+  const ownWardId = user.wardId ? String(user.wardId) : undefined;
+  if (user.role === 'authority' && !ownWardId) {
+    return { error: { status: 403, message: 'Authority account is not assigned to a ward.' } };
   }
-
-  if (role === 'admin') {
-    return { wardId: requestedWardId ? String(requestedWardId) : undefined };
+  if (ownWardId && requestedWardId && String(requestedWardId) !== ownWardId) {
+    return {
+      error: {
+        status: 403,
+        message: user.role === 'authority'
+          ? 'Authority users can only access their assigned ward'
+          : 'You can only access your own ward',
+      },
+    };
   }
-
-  return { error: { status: 403, message: 'Insufficient permissions' } };
+  return { wardId: ownWardId || requestedWardId || undefined };
 }
 
-module.exports = { resolveWardScope };
+/** Parses page/limit safely so a client cannot ask for the whole collection. */
+function parsePaging(query, { defaultLimit = 20, maxLimit = 100 } = {}) {
+  const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
+  const limit = Math.min(maxLimit, Math.max(1, Number.parseInt(query.limit, 10) || defaultLimit));
+  return { page, limit, skip: (page - 1) * limit };
+}
+
+module.exports = { resolveWardScope, parsePaging };

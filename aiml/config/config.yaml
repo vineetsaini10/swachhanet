@@ -1,5 +1,5 @@
 project:
-  name: "EcoIntellect AI Backend"
+  name: "Eco-Intellect AI Backend"
   version: "1.0.0"
 
 server:
@@ -25,9 +25,8 @@ classifier:
   model_architecture: "mobilenet_v2"
 
 hotspot:
-  eps: 0.005  # ~500 meters radius per cluster
-  min_samples: 3  # 3 nearby complaints = hotspot
-  metric: "haversine"
+  radius_m: 500 # two reports this close count as neighbours
+  min_samples: 3 # 3 nearby complaints = hotspot
 
 prediction:
   history_days: 90

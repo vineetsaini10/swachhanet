@@ -16,7 +16,7 @@ def generate_html_report(json_report_path="testing/reports/ml_validation_summary
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>SwachhaNet - Reliability Report</title>
+        <title>Eco-Intellect - Reliability Report</title>
         <style>
             body {{ font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; color: #333; margin: 40px; }}
             h1 {{ color: #2c3e50; border-bottom: 2px solid #2ecc71; padding-bottom: 10px; }}

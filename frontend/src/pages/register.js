@@ -9,7 +9,7 @@ export default function RegisterPage() {
   const [step, setStep] = useState(1)
   const [loading, setLoading] = useState(false)
   const [demoOTP, setDemoOTP] = useState('')
-  const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', otp: '', role: 'citizen' })
+  const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', otp: '' })
 
   const handleRegister = async (e) => {
     e.preventDefault()
@@ -20,9 +20,8 @@ export default function RegisterPage() {
         phone: form.phone, 
         email: form.email, 
         password: form.password,
-        role: form.role
       })
-      toast.success('OTP sent to your phone!')
+      toast.success('Account created. Enter your OTP.')
       if (resp?.data?.otp) {
         setDemoOTP(resp.data.otp)
       }
@@ -37,7 +36,7 @@ export default function RegisterPage() {
     setLoading(true)
     try {
       await authAPI.verifyOTP(form.phone, form.otp)
-      toast.success('Phone verified! Welcome to SwachhaNet 🌿')
+      toast.success('Phone verified! Welcome to Eco-Intellect 🌿')
       router.push('/login')
     } catch (err) {
       toast.error(err.response?.data?.message || err.response?.data?.error || 'OTP verification failed')
@@ -51,7 +50,7 @@ export default function RegisterPage() {
         <div className="flex items-center gap-3 mb-10">
           <div className="w-12 h-12 rounded-2xl bg-green-500 flex items-center justify-center text-2xl shadow-lg">🌿</div>
           <div>
-            <div className="text-2xl font-bold">SwachhaNet</div>
+            <div className="text-2xl font-bold">Eco-Intellect</div>
             <div className="text-green-400 text-sm">Digital Brain for Waste Management</div>
           </div>
         </div>
@@ -86,7 +85,7 @@ export default function RegisterPage() {
           {/* Mobile logo */}
           <div className="lg:hidden flex items-center gap-2 mb-6">
             <div className="w-9 h-9 rounded-xl bg-green-600 flex items-center justify-center text-xl">🌿</div>
-            <div className="font-bold text-slate-800">SwachhaNet</div>
+            <div className="font-bold text-slate-800">Eco-Intellect</div>
           </div>
 
           {/* Step indicator */}
@@ -129,25 +128,6 @@ export default function RegisterPage() {
                   <label className="label">Password</label>
                   <input className="input" type="password" placeholder="Minimum 6 characters" value={form.password}
                     onChange={e => setForm({ ...form, password: e.target.value })} required minLength={6} />
-                </div>
-                <div>
-                  <label className="label">Register as</label>
-                  <div className="grid grid-cols-2 gap-3">
-                    {['citizen', 'authority'].map(r => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => setForm({ ...form, role: r })}
-                        className={`py-2 px-4 rounded-xl border text-sm font-medium transition-all ${
-                          form.role === r 
-                            ? 'bg-green-600 border-green-600 text-white shadow-lg shadow-green-900/20' 
-                            : 'bg-white border-slate-200 text-slate-600 hover:border-green-200 hover:bg-green-50'
-                        }`}
-                      >
-                        {r.charAt(0).toUpperCase() + r.slice(1)}
-                      </button>
-                    ))}
-                  </div>
                 </div>
                 <button type="submit" disabled={loading} className="btn-primary w-full py-2.5 mt-2">
                   {loading ? 'Creating account...' : 'Create Account & Send OTP'}

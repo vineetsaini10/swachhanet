@@ -22,6 +22,9 @@ const FILTERS = [
   { value: 'organic',   label: 'Compost/Organic', emoji: '🌱' },
 ]
 
+// Made-up places, shown (and labelled) only on a demo without a Google key
+const SAMPLE_CENTERS = process.env.NEXT_PUBLIC_DEMO_MODE === 'true' ? RECYCLING_CENTERS : []
+
 export default function MapPage() {
   const [filter,    setFilter]    = useState('')
   const [searchQuery, setSearchQuery] = useState('')
@@ -41,10 +44,6 @@ export default function MapPage() {
     )
   }, [])
 
-  useEffect(() => { 
-    if (userLoc) fetchCenters(userLoc.lat, userLoc.lng, filter) 
-  }, [userLoc, filter])
-
   const [isLive, setIsLive] = useState(true)
 
   const fetchCenters = async (lat, lng, type) => {
@@ -55,15 +54,19 @@ export default function MapPage() {
       const data = response?.data || response
       const apiCenters = data?.centers || []
       setIsLive(data?.isLive ?? true)
-      setCenters(apiCenters)
+      setCenters(data?.isLive === false ? SAMPLE_CENTERS : apiCenters)
     } catch (err) { 
       console.warn('Map API Error:', err)
       setIsLive(false)
-      setCenters([])
+      setCenters(SAMPLE_CENTERS)
     } finally { 
       setLoading(false) 
     }
   }
+
+  useEffect(() => { 
+    if (userLoc) fetchCenters(userLoc.lat, userLoc.lng, filter) 
+  }, [userLoc, filter])
 
   // Derived filtered & sorted list
   const displayCenters = centers
@@ -150,6 +153,11 @@ export default function MapPage() {
 
         {/* Centers list */}
         <div className="flex flex-col h-full">
+          {!isLive && (
+            <p className="mb-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              {centers.length ? 'Sample data. These are not real places.' : 'Live center search is not available right now.'}
+            </p>
+          )}
           <SectionCard 
             title={`Nearby Results (${displayCenters.length})`}
             className="h-full flex flex-col shadow-lg border-none rounded-2xl overflow-hidden"

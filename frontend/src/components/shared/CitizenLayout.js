@@ -25,11 +25,11 @@ export default function CitizenLayout({ children }) {
   const hasAccessToken = typeof window !== 'undefined' && !!Cookies.get('accessToken')
 
   const { data: unread = 0 } = useQuery({
-    queryKey: ['notif-count', user?._id],
+    queryKey: ['notif-count', user?.id],
     queryFn:  () => notificationsAPI.list({ limit: 1 }),
     select:   d => d.data?.unread_count || 0,
     refetchInterval: 60_000,
-    enabled: Boolean(user?._id && isAuthenticated && hasAccessToken),
+    enabled: Boolean(user?.id && isAuthenticated && hasAccessToken),
     retry: false,
   })
 
@@ -39,14 +39,14 @@ export default function CitizenLayout({ children }) {
     router.push('/login')
   }
 
-  const Sidebar = () => (
+  const sidebar = (
     <aside className="flex flex-col h-full bg-gradient-to-b from-green-800 to-green-900 w-[260px] relative z-50 shadow-xl">
       {/* Brand */}
       <div className="px-5 py-5 border-b border-green-700/50">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center text-xl">🌿</div>
           <div>
-            <div className="text-white font-bold text-base leading-none">SwachhaNet</div>
+            <div className="text-white font-bold text-base leading-none">Eco-Intellect</div>
             <div className="text-green-300 text-xs mt-0.5">Citizen Portal</div>
           </div>
         </div>
@@ -116,7 +116,7 @@ export default function CitizenLayout({ children }) {
     <div className="flex h-screen overflow-hidden bg-slate-50">
       {/* Desktop sidebar */}
       <div className="hidden lg:flex flex-shrink-0 relative z-[60]">
-        <Sidebar />
+        {sidebar}
       </div>
 
       {/* Mobile sidebar overlay */}
@@ -124,7 +124,7 @@ export default function CitizenLayout({ children }) {
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
           <div className="absolute left-0 top-0 bottom-0 z-50">
-            <Sidebar />
+            {sidebar}
           </div>
         </div>
       )}
@@ -139,7 +139,7 @@ export default function CitizenLayout({ children }) {
             </button>
             <div className="hidden lg:block">
               <h1 className="text-base font-semibold text-slate-800">
-                {NAV.find(n => router.pathname.startsWith(n.href))?.label || 'SwachhaNet'}
+                {NAV.find(n => router.pathname.startsWith(n.href))?.label || 'Eco-Intellect'}
               </h1>
             </div>
           </div>

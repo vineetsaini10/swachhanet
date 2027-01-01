@@ -1,3 +1,5 @@
+const fs = require('fs/promises');
+const path = require('path');
 const axios = require('axios');
 const FormData = require('form-data');
 const logger = require('../utils/logger');
@@ -7,7 +9,7 @@ const AIML_BASE_URL = rawAIML.endsWith('/api/v1') ? rawAIML : `${rawAIML}/api/v1
 
 class AIService {
   async predictWaste(fileBuffer, mimeType, filename, retries = 2) {
-    let delay = 500;
+    const delay = 500;
     for (let i = 0; i < retries; i++) {
       try {
         const form = new FormData();
@@ -18,17 +20,15 @@ class AIService {
 
         const response = await axios.post(`${AIML_BASE_URL}/predict-waste`, form, {
           headers: form.getHeaders(),
-          timeout: 10000,
+          timeout: 30000, // a free-tier host may need this long to wake up
         });
 
-        if (response.data && response.data.class) {
-          return response.data;
-        }
+        return response.data;
       } catch (error) {
+        const badRequest = error.response?.status >= 400 && error.response.status < 500; // retrying cannot help
         logger.warn(`AIML /predict-waste attempt ${i + 1} failed: ${error.message}`);
-        if (i < retries - 1) {
-          await new Promise(resolve => setTimeout(resolve, delay));
-        }
+        if (badRequest) throw error;
+        if (i < retries - 1) await new Promise(resolve => setTimeout(resolve, delay));
       }
     }
 
@@ -50,6 +50,14 @@ class AIService {
 
   async classifyFromUrl(imageUrl) {
     try {
+      // Photos kept on disk (no ImageKit) have a relative URL, so read the file directly.
+      if (imageUrl.startsWith('/uploads/')) {
+        const filename = path.basename(imageUrl);
+        const buffer = await fs.readFile(path.resolve(__dirname, '../../uploads/complaints', filename));
+        const type = { '.png': 'image/png', '.webp': 'image/webp', '.bmp': 'image/bmp' }[path.extname(filename)] || 'image/jpeg';
+        return await this.predictWaste(buffer, type, filename);
+      }
+
       const imageResponse = await axios.get(imageUrl, {
         responseType: 'arraybuffer',
         timeout: 10000,

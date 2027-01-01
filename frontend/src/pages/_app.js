@@ -4,6 +4,7 @@ import { Toaster } from 'react-hot-toast'
 import { useEffect } from 'react'
 import { useRouter } from 'next/router'
 import useAuthStore from '../context/authStore'
+import { connectRealtime } from '../utils/socket'
 import Cookies from 'js-cookie'
 
 const queryClient = new QueryClient({
@@ -24,7 +25,7 @@ export default function App({ Component, pageProps }) {
 
   useEffect(() => {
     const path = router.pathname
-    const publicPaths = ['/login', '/register']
+    const publicPaths = ['/login', '/register', '/verify-otp']
     const isPublic = publicPaths.includes(path)
     const hasSessionToken = Cookies.get('accessToken') || Cookies.get('refreshToken')
 
@@ -38,10 +39,13 @@ export default function App({ Component, pageProps }) {
       router.replace('/citizen/dashboard')
       return
     }
-    if (path.startsWith('/citizen') && !['citizen'].includes(user.role)) {
-      router.replace('/authority/dashboard')
-    }
   }, [router, router.pathname, user, isAuthenticated])
+
+  // Live updates: refetch what is on screen when the server reports a change
+  useEffect(() => {
+    if (!user?.id || !isAuthenticated) return undefined
+    return connectRealtime(queryClient)
+  }, [user?.id, isAuthenticated])
 
   const getLayout = Component.getLayout || (page => page)
 

@@ -1,6 +1,6 @@
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/router'
-import { complaintsAPI } from '../../../utils/api'
+import { complaintsAPI, resolveImageUrl } from '../../../utils/api'
 import CitizenLayout from '../../../components/shared/CitizenLayout'
 import { Badge, PriorityBadge, SectionCard } from '../../../components/ui'
 import { format, formatDistanceToNow } from 'date-fns'
@@ -9,6 +9,7 @@ import toast from 'react-hot-toast'
 export default function ComplaintDetailPage() {
   const router = useRouter()
   const { id } = router.query
+  const qc = useQueryClient()
 
   const { data, isLoading } = useQuery({
     queryKey: ['complaint', id],
@@ -19,7 +20,11 @@ export default function ComplaintDetailPage() {
 
   const upvoteMut = useMutation({
     mutationFn: () => complaintsAPI.upvote(id),
-    onSuccess: () => toast.success('Upvoted! Helps authorities prioritise.'),
+    onSuccess: () => {
+      toast.success('Upvoted! Helps authorities prioritise.')
+      qc.invalidateQueries({ queryKey: ['complaint', id] })
+    },
+    onError: err => toast.error(err?.response?.data?.message || 'Could not upvote'),
   })
 
   if (isLoading) return <div className="flex items-center justify-center min-h-[400px]"><div className="text-center"><div className="text-4xl mb-3 animate-spin">⏳</div><p className="text-slate-500 text-sm">Loading...</p></div></div>
@@ -53,7 +58,7 @@ export default function ComplaintDetailPage() {
         <div className="lg:col-span-2 space-y-5">
           {c.imageUrl && (
             <SectionCard title="Submitted Photo">
-              <div className="p-4"><img src={c.imageUrl} alt="Complaint" className="w-full rounded-xl object-cover max-h-96" /></div>
+              <div className="p-4"><img src={resolveImageUrl(c.imageUrl)} alt="Complaint" className="w-full rounded-xl object-cover max-h-96" /></div>
             </SectionCard>
           )}
           {c.aiResult?.wasteType && (

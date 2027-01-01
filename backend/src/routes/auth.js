@@ -1,4 +1,5 @@
 const router = require('express').Router();
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const env = require('../config/env');
@@ -8,7 +9,7 @@ const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
 const Gamification = require('../models/Gamification');
 const { RefreshToken } = require('../models/Notification');
-const { authenticate } = require('../middleware/auth');
+const { authenticate, authorize } = require('../middleware/auth');
 const logger = require('../utils/logger');
 const { ok, fail } = require('../utils/response');
 
@@ -21,7 +22,7 @@ const generateTokens = (userId, role) => ({
     { expiresIn: env.JWT_EXPIRES_IN || '15m' }
   ),
   refreshToken: jwt.sign(
-    { userId },
+    { userId, jti: crypto.randomUUID() }, // unique even when two are issued in the same second
     env.JWT_REFRESH_SECRET,
     { expiresIn: env.JWT_REFRESH_EXPIRES_IN || '7d' }
   ),
@@ -57,14 +58,23 @@ const rateLimit = require('express-rate-limit');
 const otpRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === 'test',
   message: { success: false, data: null, message: 'Too many OTP requests. Please wait 15 minutes.' },
 });
 
-const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
-const shouldExposeOTP = () => process.env.NODE_ENV !== 'production';
+const MAX_OTP_ATTEMPTS = 3;
+const OTP_RESEND_WAIT_MS = 60 * 1000;
+const generateOTP = () => crypto.randomInt(100000, 1000000).toString();
 
-function buildOtpPayload(otp) {
-  return shouldExposeOTP() ? { otp } : {};
+// There is no SMS provider yet, so the OTP can be shown on screen in development
+// or when DEMO_MODE=true. It is never returned for an already verified account:
+// verifying an OTP signs the caller in, so that would let anyone take it over.
+const canShowOTP = () => process.env.NODE_ENV !== 'production' || process.env.DEMO_MODE === 'true';
+
+function buildOtpPayload(otp, isVerified = false) {
+  return canShowOTP() && !isVerified ? { otp } : {};
 }
 
 // POST /auth/register
@@ -77,19 +87,17 @@ router.post('/register', [
     const errors = validationResult(req);
     if (!errors.isEmpty()) return fail(res, 400, 'Validation failed', { errors: errors.array() });
 
-    const { name, phone, email, password, role = 'citizen' } = req.body;
+    // The role is never taken from the request. Staff accounts are created by an admin (POST /auth/staff).
+    const { name, phone, email, password } = req.body;
     const normalizedPhone = normalizePhone(phone);
     const candidates = phoneCandidates(phone);
-    logger.info(`[REGISTER] Attempt for phone=${normalizedPhone}`);
     const exists = await User.findOne({
       $or: [
         { phone: { $in: candidates } },
         ...(email ? [{ email }] : []),
       ],
     });
-    if (exists) {
-      return fail(res, 409, 'User with this phone/email already exists');
-    }
+    if (exists) return fail(res, 409, 'User with this phone/email already exists');
 
     const passwordHash = await bcrypt.hash(password, 12);
     const otp = generateOTP();
@@ -98,10 +106,7 @@ router.post('/register', [
       phone: normalizedPhone,
       email: email || undefined,
       passwordHash,
-      role,
-      otpSecret: otp,
-      otpExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
-      otpAttempts: 0,
+      role: 'citizen', otpSecret: otp, otpExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
     });
     await Gamification.create({ userId: user._id });
     await otpService.sendOTP(normalizedPhone, otp);
@@ -129,7 +134,7 @@ router.post('/otp/send', otpRateLimiter, async (req, res, next) => {
     const existing = await User.findOne({ phone: { $in: phoneCandidates(phone) } });
     if (!existing) return fail(res, 404, 'User not found');
 
-    if (existing.lastOtpSentAt && (Date.now() - new Date(existing.lastOtpSentAt).getTime() < 60 * 1000)) {
+    if (existing.lastOtpSentAt && (Date.now() - new Date(existing.lastOtpSentAt).getTime() < OTP_RESEND_WAIT_MS)) {
       const waitSec = Math.ceil((60 * 1000 - (Date.now() - new Date(existing.lastOtpSentAt).getTime())) / 1000);
       return fail(res, 429, `Please wait ${waitSec} seconds before requesting another OTP.`);
     }
@@ -143,7 +148,7 @@ router.post('/otp/send', otpRateLimiter, async (req, res, next) => {
     await existing.save();
 
     await otpService.sendOTP(normalizedPhone, otp);
-    return ok(res, { phone: normalizedPhone, ...buildOtpPayload(otp) }, 'OTP sent successfully');
+    return ok(res, { phone: normalizedPhone, ...buildOtpPayload(otp, existing.isVerified) }, 'OTP sent successfully');
   } catch (err) { next(err); }
 });
 
@@ -159,7 +164,7 @@ router.post('/otp/verify', async (req, res, next) => {
       return fail(res, 400, 'No active OTP request found. Please request a new OTP.');
     }
 
-    if (user.otpAttempts >= 3) {
+    if (user.otpAttempts >= MAX_OTP_ATTEMPTS) {
       user.otpSecret = undefined;
       user.otpExpiresAt = undefined;
       await user.save();
@@ -173,10 +178,10 @@ router.post('/otp/verify', async (req, res, next) => {
       return fail(res, 400, 'OTP expired. Please request a new OTP.');
     }
 
-    if (user.otpSecret !== otp) {
-      user.otpAttempts = (user.otpAttempts || 0) + 1;
-      await user.save();
-      return fail(res, 400, `Invalid OTP. ${3 - user.otpAttempts} attempts remaining.`);
+    if (user.otpSecret !== String(otp)) {
+      // $inc keeps the count right even when guesses arrive in parallel
+      const { otpAttempts } = await User.findByIdAndUpdate(user._id, { $inc: { otpAttempts: 1 } }, { returnDocument: 'after' });
+      return fail(res, 400, `Invalid OTP. ${Math.max(0, MAX_OTP_ATTEMPTS - otpAttempts)} attempts remaining.`);
     }
 
     user.isVerified = true;
@@ -228,9 +233,37 @@ router.post('/refresh', async (req, res, next) => {
     await RefreshToken.create({ userId: user._id, token: tokens.refreshToken, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) });
     return ok(res, tokens, 'Token refreshed');
   } catch (err) {
-    if (err.name === 'JsonWebTokenError') return fail(res, 401, 'Invalid token');
+    if (['JsonWebTokenError', 'TokenExpiredError'].includes(err.name)) return fail(res, 401, 'Invalid token');
     next(err);
   }
+});
+
+// POST /auth/staff - admin creates an authority or worker account
+router.post('/staff', authenticate, authorize('admin'), [
+  body('name').trim().isLength({ min: 2, max: 150 }),
+  body('phone').custom((value) => !!normalizePhone(value)),
+  body('password').isLength({ min: 8 }),
+  body('role').isIn(['authority', 'worker']),
+  body('wardId').if(body('role').equals('authority')).notEmpty().withMessage('An authority needs a ward'),
+  body('wardId').optional().isMongoId(),
+], async (req, res, next) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return fail(res, 400, 'Validation failed', { errors: errors.array() });
+    const { name, phone, password, role, wardId } = req.body;
+    if (await User.exists({ phone: { $in: phoneCandidates(phone) } })) {
+      return fail(res, 409, 'User with this phone already exists');
+    }
+    const user = await User.create({
+      name: String(name).trim(),
+      phone: normalizePhone(phone),
+      passwordHash: await bcrypt.hash(password, 12),
+      role,
+      wardId,
+      isVerified: true,
+    });
+    return ok(res, { user: { id: user._id, name: user.name, phone: user.phone, role: user.role } }, 'Staff account created', 201);
+  } catch (err) { next(err); }
 });
 
 // POST /auth/logout
@@ -290,7 +323,7 @@ router.put('/me', authenticate, [
     if (Object.prototype.hasOwnProperty.call(profile, 'bio')) update['profile.bio'] = profile.bio || '';
     if (Object.prototype.hasOwnProperty.call(profile, 'address')) update['profile.address'] = profile.address || '';
 
-    const user = await User.findByIdAndUpdate(req.user._id, update, { new: true })
+    const user = await User.findByIdAndUpdate(req.user._id, update, { returnDocument: 'after' })
       .populate('wardId', 'name city')
       .lean();
     return ok(res, {
@@ -346,7 +379,7 @@ router.put('/settings', authenticate, async (req, res, next) => {
       if (value !== undefined) update[`profile.preferences.${key}`] = value;
     });
 
-    const user = await User.findByIdAndUpdate(req.user._id, update, { new: true })
+    const user = await User.findByIdAndUpdate(req.user._id, update, { returnDocument: 'after' })
       .select('notificationPrefs profile.preferences')
       .lean();
     return ok(res, {

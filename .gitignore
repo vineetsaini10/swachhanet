@@ -20,3 +20,5 @@ aiml/.cache/
 aiml/.torch/
 aiml/models/waste_classifier/*.pth
 aiml/models/waste_classifier/*.pt
+backend/uploads/
+backend/logs/

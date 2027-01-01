@@ -26,10 +26,15 @@ export default function WorkforcePage() {
   const demoWorkerMut = useMutation({
     mutationFn: () => workersAPI.createDemo(),
     onSuccess: () => {
-      toast.success('3 Demo Workers added and set to Available!')
-      qc.invalidateQueries(['all-workers-v2', user?.wardId])
+      toast.success('Demo worker is ready')
+      qc.invalidateQueries({ queryKey: ['all-workers-v2'] })
     },
-    onError: () => toast.error('Failed to add demo workers'),
+    onError: err => toast.error(err.response?.data?.message || 'Failed to add a demo worker'),
+  })
+
+  const statusMut = useMutation({
+    mutationFn: ({ id, status }) => workersAPI.updateStatus(id, status),
+    onSuccess: () => { toast.success('Status updated'); qc.invalidateQueries({ queryKey: ['all-workers-v2'] }) },
   })
 
   const workers   = data?.workers || []
@@ -50,7 +55,7 @@ export default function WorkforcePage() {
             disabled={demoWorkerMut.isPending}
             className="btn-primary flex items-center gap-2"
           >
-            <span>➕</span> {demoWorkerMut.isPending ? 'Seeding Demo Workers...' : 'Seed Demo Workers'}
+            <span>➕</span> {demoWorkerMut.isPending ? 'Adding...' : 'Add Demo Worker'}
           </button>
         </div>
 

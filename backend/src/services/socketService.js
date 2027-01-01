@@ -40,7 +40,8 @@ function initSocket(httpServer) {
 
     socket.join(`user:${user._id}`);
     socket.join(`role:${user.role}`);
-    if (user.wardId) {
+    // Ward events carry other people's reports, so only staff may listen to them
+    if (user.wardId && ['authority', 'admin'].includes(user.role)) {
       socket.join(`ward:${user.wardId}`);
     }
 
@@ -58,17 +59,14 @@ function getIO() {
 
 function emitRealtimeEvent({ event, data, wardId, userId, role }) {
   if (!io) return;
-  if (userId) {
-    io.to(`user:${userId}`).emit(event, data);
-  }
-  if (wardId) {
-    io.to(`ward:${wardId}`).emit(event, data);
-  }
-  if (role) {
-    io.to(`role:${role}`).emit(event, data);
-  }
-  // Admin receives all events for system-wide monitoring
-  io.to('role:admin').emit(event, data);
+  // One emit to several rooms reaches each client once, even if it is in two of them.
+  const rooms = [];
+  if (userId) rooms.push(`user:${userId}`);
+  if (wardId) rooms.push(`ward:${wardId}`);
+  if (role) rooms.push(`role:${role}`);
+  // Admins watch every ward, but not other people's notifications
+  if (event !== 'notification.created') rooms.push('role:admin');
+  if (rooms.length) io.to(rooms).emit(event, data);
 }
 
 module.exports = {
